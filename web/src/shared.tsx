@@ -168,6 +168,63 @@ export function PaymentsTable({ params, showTenant = true, pageSize = 15 }: { pa
 
 const CATEGORIES = ['ID_DOCUMENT', 'PHOTO', 'CONTRACT', 'PAYMENT_EVIDENCE', 'RECEIPT', 'MAINTENANCE', 'OTHER'];
 
+/**
+ * A tenant's EBM receipts, one PDF per rent month. The tenant can download them from the sign-in page
+ * after entering their TIN number.
+ */
+export function EbmReceiptsPanel({ tenantId, today }: { tenantId: string; today: string }) {
+  const { can } = useAuth();
+  const q = useApi('/documents', { entityType: 'Tenant', entityId: tenantId });
+  const [period, setPeriod] = useState(today.slice(0, 7));
+  const [error, setError] = useState<unknown>(null);
+  const input = useRef<HTMLInputElement>(null);
+  const upload = useAction(async (file: File) => {
+    const form = new FormData();
+    form.set('entityType', 'Tenant');
+    form.set('entityId', tenantId);
+    form.set('category', 'EBM_RECEIPT');
+    form.set('period', period);
+    form.set('file', file);
+    return api.post('/documents', form);
+  }, 'EBM receipt uploaded.');
+  const archive = useAction((id: string) => api.del(`/documents/${id}`), 'EBM receipt removed.');
+  const rows = (q.data?.items ?? []).filter((d: any) => d.category === 'EBM_RECEIPT')
+    .sort((a: any, b: any) => String(b.period ?? '').localeCompare(String(a.period ?? '')) || String(b.createdAt).localeCompare(String(a.createdAt)));
+  return (
+    <div className="stack">
+      <p className="muted">Upload the EBM receipt (PDF) for each month. The tenant sees these on the sign-in page after entering their TIN number, and can download them.</p>
+      {can('document.upload') && (
+        <div className="row no-print" style={{ alignItems: 'flex-end' }}>
+          <div className="field">
+            <label className="label" htmlFor="ebm-month">Month</label>
+            <input id="ebm-month" type="month" className="input" value={period} max={today.slice(0, 7)} onChange={(e) => setPeriod(e.target.value)} />
+          </div>
+          <div className="field">
+            <span className="label">EBM receipt (PDF — max 10 MB)</span>
+            <input ref={input} type="file" className="input" accept=".pdf,application/pdf" aria-label="Choose the EBM receipt PDF" disabled={!period || upload.isPending}
+              onChange={async (e) => {
+                const file = e.target.files?.[0];
+                if (!file) return;
+                setError(null);
+                try { await upload.mutateAsync(file); } catch (err) { setError(err); }
+                if (input.current) input.current.value = '';
+              }} />
+          </div>
+          {upload.isPending && <span className="muted" style={{ paddingBottom: 8 }}>Uploading…</span>}
+        </div>
+      )}
+      <ErrorBox error={error ?? q.error} />
+      <Table rows={q.data ? rows : undefined} empty={<Empty title="No EBM receipts yet">Choose a month and upload its EBM receipt PDF.</Empty>} columns={[
+        { header: 'Month', cell: (d: any) => <strong>{d.period ? month(d.period) : '—'}</strong> },
+        { header: 'File', cell: (d: any) => can('document.view') ? <a href={api.url(`/documents/${d.id}/download`)}>{d.fileName}</a> : d.fileName },
+        { header: 'Size', cell: (d: any) => fileSize(d.sizeBytes), hideSm: true },
+        { header: 'Uploaded', cell: (d: any) => <>{dateTime(d.createdAt)}<span className="muted small"> · {d.uploadedBy.fullName}</span></>, hideSm: true },
+        { header: '', cell: (d: any) => can('document.upload') ? <Button size="sm" variant="ghost" onClick={() => archive.mutate(d.id, { onError: (e) => setError(e) })}>Remove</Button> : null },
+      ]} />
+    </div>
+  );
+}
+
 /** Upload, list and download the private documents attached to a record. */
 export function DocumentsPanel({ entityType, entityId, defaultCategory = 'OTHER' }: { entityType: string; entityId: string; defaultCategory?: string }) {
   const { can } = useAuth();

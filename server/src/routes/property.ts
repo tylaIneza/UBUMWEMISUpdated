@@ -15,6 +15,7 @@ import * as maintenance from '../services/maintenance.js';
 import * as property from '../services/property.js';
 import * as tenants from '../services/tenants.js';
 import { idNumberProblem, normalizeIdNumber, normalizeTin, tinProblem } from '../lib/identity.js';
+import { parseDate } from '../lib/dates.js';
 
 export const propertyRouter = Router();
 
@@ -298,8 +299,9 @@ propertyRouter.get('/documents', requireAuth, async (req, res) => {
 });
 propertyRouter.post('/documents', requirePermission('document.upload'), upload.single('file'), async (req, res) => {
   if (!req.file) throw badRequest('Choose a file to upload.', 'FILE_MISSING');
-  const body = z.object({ entityType: zRequiredText(40), entityId: zId, category: z.enum(documents.DOCUMENT_CATEGORIES) }).parse(req.body);
-  res.status(201).json(await documents.uploadDocument(actorOf(req), { ...body, fileName: req.file.originalname, buffer: req.file.buffer }));
+  const body = z.object({ entityType: zRequiredText(40), entityId: zId, category: z.enum(documents.DOCUMENT_CATEGORIES), period: z.string().regex(/^\d{4}-\d{2}(-\d{2})?$/, 'Choose a month.').optional() }).parse(req.body);
+  const period = body.period ? parseDate(body.period.length === 7 ? `${body.period}-01` : body.period) : undefined;
+  res.status(201).json(await documents.uploadDocument(actorOf(req), { ...body, period, fileName: req.file.originalname, buffer: req.file.buffer }));
 });
 propertyRouter.get('/documents/:id/download', requirePermission('document.view'), async (req, res) => {
   const { doc, stream, size } = await documents.openDocument(actorOf(req), zId.parse(req.params.id));

@@ -17,6 +17,8 @@ import { dailyOperations, dashboard, reconcile } from '../services/reports.js';
 import { globalSearch } from '../services/search.js';
 import * as settings from '../services/settings.js';
 import { lookupByTin } from '../services/tenantLookup.js';
+import { openEbmReceiptByTin } from '../services/documents.js';
+import { normalizeTin } from '../lib/identity.js';
 import { listAudit, timeline } from '../services/timeline.js';
 import * as users from '../services/users.js';
 import { businessDate, endOfMonth, startOfMonth } from '../lib/dates.js';
@@ -41,6 +43,24 @@ const tinLookupLimiter = rateLimit({
 coreRouter.post('/public/tenant-balance', tinLookupLimiter, async (req, res) => {
   const body = z.object({ tin: z.string().trim().max(40) }).parse(req.body);
   res.json({ results: await lookupByTin(body.tin, clientInfo(req)) });
+});
+
+/** Downloads of a tenant's EBM receipts: more than balance checks (a tenant may fetch several months), still limited. */
+const ebmDownloadLimiter = rateLimit({
+  windowMs: 15 * 60_000, limit: 40, standardHeaders: 'draft-7', legacyHeaders: false, skip: () => disabled,
+  message: { error: { code: 'RATE_LIMITED', message: 'Too many downloads from this device. Please wait 15 minutes and try again.' } },
+});
+
+/** The TIN travels in the body (never in the URL), and must match the tenant the receipt belongs to. */
+coreRouter.post('/public/tenant-ebm-receipt', ebmDownloadLimiter, async (req, res) => {
+  const body = z.object({ tin: z.string().trim().max(40), id: z.string().uuid() }).parse(req.body);
+  const { doc, stream, size } = await openEbmReceiptByTin(normalizeTin(body.tin), body.id, clientInfo(req));
+  res.setHeader('Content-Type', 'application/pdf');
+  res.setHeader('Content-Length', String(size));
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('Cache-Control', 'private, no-store');
+  res.setHeader('Content-Disposition', `attachment; filename="${doc.fileName.replace(/[^\w.\- ()]/g, '_')}"`);
+  stream.pipe(res);
 });
 
 // ───────────── Authentication ─────────────

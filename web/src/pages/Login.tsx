@@ -382,7 +382,23 @@ interface BalanceResult {
   rooms: Array<{ room: string; floor: string; building: string; monthlyRent: string }>;
   unpaid: Array<{ period: string; room: string; building: string; dueDate: string; amountDue: string; amountPaid: string; balance: string; overdue: boolean }>;
   outstanding: string;
+  ebmReceipts: Array<{ id: string; period: string | null; fileName: string }>;
   lastPayment: { date: string; amount: string; room: string; building: string; method: string } | null;
+}
+
+/** Downloads one EBM receipt. The TIN goes in the request body (never the URL) and must match the receipt's tenant. */
+async function downloadEbmReceipt(tin: string, receipt: { id: string; fileName: string }): Promise<void> {
+  const res = await fetch('/api/v1/public/tenant-ebm-receipt', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ tin, id: receipt.id }) });
+  if (!res.ok) {
+    const err = await res.json().then((p) => p?.error, () => null);
+    throw new ApiError(res.status, err?.code ?? 'ERROR', err?.message ?? `The download failed (${res.status}).`);
+  }
+  const href = URL.createObjectURL(await res.blob());
+  const a = Object.assign(document.createElement('a'), { href, download: receipt.fileName });
+  document.body.append(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(href), 60_000);
 }
 
 /** Who a tenant can call about their statement. */
@@ -400,12 +416,13 @@ function BalanceCheck() {
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [results, setResults] = useState<BalanceResult[] | null>(null);
+  const [checkedTin, setCheckedTin] = useState('');
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     const digits = tin.replace(/[\s\-./]/g, '');
     if (!/^\d{9}$/.test(digits)) { setError('Enter the 9-digit TIN number from your RDB certificate.'); return; }
     setBusy(true); setError('');
-    try { setResults((await api.post<{ results: BalanceResult[] }>('/public/tenant-balance', { tin: digits })).results); }
+    try { setResults((await api.post<{ results: BalanceResult[] }>('/public/tenant-balance', { tin: digits })).results); setCheckedTin(digits); }
     catch (err) { setError(errorMessage(err)); }
     setBusy(false);
   };
@@ -414,7 +431,7 @@ function BalanceCheck() {
       <form className="ax-form" onSubmit={submit} noValidate>
         <div>
           <h2 id="ax-balance-title">Tenant? Check your balance</h2>
-          <p className="ax-sub">Enter your TIN number to see your unpaid months and last payment. No account needed.</p>
+          <p className="ax-sub">Enter your TIN number to see your unpaid months, last payment and EBM receipts. No account needed.</p>
         </div>
         <div className="ax-balance-row">
           <Field id="ax-tin" label="TIN number" icon={ICONS.receipt} error={error || undefined}>
@@ -423,13 +440,20 @@ function BalanceCheck() {
           <button type="submit" className="ax-cta ax-cta-alt" disabled={busy} aria-busy={busy}>{busy ? <Spinner /> : 'Check'}</button>
         </div>
       </form>
-      {results && <BalanceReport results={results} onClose={() => setResults(null)} />}
+      {results && <BalanceReport results={results} tin={checkedTin} onClose={() => setResults(null)} />}
     </section>
   );
 }
 
-function BalanceReport({ results, onClose }: { results: BalanceResult[]; onClose: () => void }) {
+function BalanceReport({ results, tin, onClose }: { results: BalanceResult[]; tin: string; onClose: () => void }) {
   const ref = useRef<HTMLDialogElement>(null);
+  const [fetching, setFetching] = useState('');
+  const [downloadError, setDownloadError] = useState('');
+  const fetchReceipt = async (receipt: { id: string; fileName: string }) => {
+    setFetching(receipt.id); setDownloadError('');
+    try { await downloadEbmReceipt(tin, receipt); } catch (err) { setDownloadError(errorMessage(err)); }
+    setFetching('');
+  };
   useEffect(() => {
     const d = ref.current;
     if (d && !d.open) d.showModal();
@@ -481,6 +505,18 @@ function BalanceReport({ results, onClose }: { results: BalanceResult[]; onClose
               </table>
             </div>
           ) : <p className="ax-sub">You have no unpaid months.</p>}
+          <h3>EBM receipts</h3>
+          {r.ebmReceipts.length ? (
+            <ul className="ax-report-rooms ax-ebm">
+              {r.ebmReceipts.map((e) => (
+                <li key={e.id}>
+                  <b>{e.period ? month(e.period) : 'EBM receipt'}</b><span className="ax-ebm-file">{e.fileName}</span>
+                  <button type="button" className="ax-ebm-get" onClick={() => fetchReceipt(e)} disabled={fetching === e.id} aria-busy={fetching === e.id}>{fetching === e.id ? <Spinner /> : 'Download PDF'}</button>
+                </li>
+              ))}
+            </ul>
+          ) : <p className="ax-sub">No EBM receipt has been added yet. Ask the office if you need one.</p>}
+          {downloadError && <p className="ax-sub" role="alert" style={{ color: '#b3261e' }}>{downloadError}</p>}
         </div>
       ))}
       <div className="ax-report-contacts">

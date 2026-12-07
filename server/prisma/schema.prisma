@@ -1009,6 +1009,8 @@ model Document {
   entityType   String    @db.VarChar(40)
   entityId     String    @db.Char(36)
   category     String    @db.VarChar(40)
+  /// Rent month (first day) an EBM_RECEIPT covers; null for other documents.
+  period       DateTime? @db.Date
   fileName     String    @db.VarChar(255)
   storedName   String    @unique @db.VarChar(120)
   mimeType     String    @db.VarChar(100)
@@ -1022,6 +1024,7 @@ model Document {
   uploadedBy User @relation(fields: [uploadedById], references: [id], onDelete: Restrict)
 
   @@index([entityType, entityId])
+  @@index([entityType, entityId, category, period])
   @@map("documents")
 }
 

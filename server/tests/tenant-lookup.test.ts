@@ -2,7 +2,7 @@ import request from 'supertest';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { prisma } from '../src/db.js';
 import { lookupByTin } from '../src/services/tenantLookup.js';
-import { app, charges, createWorld, failure, lease, makeBuilding, num, pay, tinNumber, type BuildingFixture, type World } from './helpers.js';
+import { app, charges, createWorld, failure, lease, loginAs, makeBuilding, num, pay, tinNumber, type BuildingFixture, type World } from './helpers.js';
 
 let w: World;
 let b: BuildingFixture;
@@ -42,5 +42,40 @@ describe('tenant balance check by TIN (sign-in page, no account)', () => {
     const res = await request(app).post('/api/v1/public/tenant-balance').send({ tin: '000000002' });
     expect(res.status).toBe(404);
     expect(res.body.error.code).toBe('TIN_NOT_FOUND');
+  });
+});
+
+describe('EBM receipts (uploaded per month, downloaded with the TIN)', () => {
+  const pdf = Buffer.from('%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF\n');
+
+  it('lets staff attach a monthly EBM receipt that the tenant lists and downloads with their TIN only', async () => {
+    const room = b.floors[0]!.rooms[1]!;
+    const { tenant } = await lease(w, room.id, 1);
+    const tin = tinNumber();
+    await prisma.tenant.update({ where: { id: tenant.id }, data: { tin } });
+    const staff = await loginAs(w.emails.MANAGEMENT!);
+    const upload = (period: string | null, name: string, body: Buffer) => {
+      const r = request(app).post('/api/v1/documents').set('Cookie', staff.cookie).set('X-CSRF-Token', staff.csrf)
+        .field('entityType', 'Tenant').field('entityId', tenant.id).field('category', 'EBM_RECEIPT');
+      return (period ? r.field('period', period) : r).attach('file', body, name);
+    };
+    expect((await upload('2026-11', 'ebm-nov.pdf', pdf)).status).toBe(201);
+    expect((await upload('2026-12', 'ebm-dec.pdf', pdf)).status).toBe(201);
+    // A month is required, and only a PDF is accepted.
+    expect((await upload(null, 'ebm.pdf', pdf)).body.error.code).toBe('PERIOD_REQUIRED');
+    expect((await upload('2026-12', 'ebm.png', Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))).body.error.code).toBe('FILE_TYPE');
+
+    const [r] = await lookupByTin(tin, { ip: '127.0.0.1' });
+    expect(r!.ebmReceipts.map((e) => [e.period, e.fileName])).toEqual([['2026-12-01', 'ebm-dec.pdf'], ['2026-11-01', 'ebm-nov.pdf']]);
+
+    const ok = await request(app).post('/api/v1/public/tenant-ebm-receipt').send({ tin, id: r!.ebmReceipts[0]!.id }).buffer(true);
+    expect(ok.status).toBe(200);
+    expect(ok.headers['content-type']).toBe('application/pdf');
+    expect(Buffer.from(ok.body).subarray(0, 5).toString()).toBe('%PDF-');
+    expect(await prisma.auditLog.count({ where: { action: 'EBM_RECEIPT_DOWNLOADED', entityId: tenant.id } })).toBe(1);
+
+    // Another TIN cannot fetch this tenant's receipt.
+    const wrong = await request(app).post('/api/v1/public/tenant-ebm-receipt').send({ tin: '000000003', id: r!.ebmReceipts[0]!.id });
+    expect(wrong.status).toBe(404);
   });
 });

@@ -4,7 +4,7 @@ import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { api, newSubmissionKey } from '../api';
 import { useAuth, useMeta } from '../auth';
 import { CONTRACT_LENGTHS, date, dateTime, endAfterMonths, label, money, monthRange, parsePhone, phone, smsLink, tenancyPeriod } from '../format';
-import { DocumentsPanel, ImportPanel, LedgerTable, PaymentsTable, TimelinePanel, useAction, useApi } from '../shared';
+import { DocumentsPanel, EbmReceiptsPanel, ImportPanel, LedgerTable, PaymentsTable, TimelinePanel, useAction, useApi } from '../shared';
 import { Alert, AutoForm, Badge, Button, Card, Confirm, DL, Empty, enumOpts, ErrorBox, Field, Loading, Modal, opts, PageHead, Pager, Select, Stat, Table, Tabs, TextInput, useDebounced, useToast, type FieldDef } from '../ui';
 
 // Only the name is required; the other details are printed on the contract (as blank lines when missing).
@@ -67,7 +67,7 @@ export function Tenants() {
   );
 }
 
-type TenantTab = 'overview' | 'payments' | 'ledger' | 'contract' | 'documents' | 'communication' | 'history';
+type TenantTab = 'overview' | 'payments' | 'ledger' | 'contract' | 'documents' | 'ebm' | 'communication' | 'history';
 
 function Communication({ tenant }: { tenant: any }) {
   const { can } = useAuth();
@@ -162,7 +162,7 @@ export function TenantDetail() {
       </div>
 
       <Card pad={false}>
-        <Tabs value={tab} onChange={setTab} tabs={[['overview', 'Overview'], ['payments', 'Payments'], ['ledger', 'Rent Ledger'], ['contract', 'Contract'], ['documents', 'Documents'], ['communication', 'Communication'], ['history', 'History']]} />
+        <Tabs value={tab} onChange={setTab} tabs={[['overview', 'Overview'], ['payments', 'Payments'], ['ledger', 'Rent Ledger'], ['contract', 'Contract'], ['documents', 'Documents'], ['ebm', 'EBM receipts'], ['communication', 'Communication'], ['history', 'History']]} />
         {tab === 'overview' && (
           <div className="card-body grid c2">
             <div className="stack">
@@ -190,6 +190,7 @@ export function TenantDetail() {
           ]} />
         )}
         {tab === 'documents' && <div className="card-body"><DocumentsPanel entityType="Tenant" entityId={id} defaultCategory="ID_DOCUMENT" /></div>}
+        {tab === 'ebm' && <div className="card-body"><EbmReceiptsPanel tenantId={id} today={me!.organization.today} /></div>}
         {tab === 'communication' && <Communication tenant={t} />}
         {tab === 'history' && <div className="card-body"><TimelinePanel entityType="Tenant" entityId={id} /></div>}
       </Card>

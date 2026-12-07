@@ -215,3 +215,10 @@
   .ax-field input { font-size: 16px; }
 }
 @media (max-width: 920px) and (max-height: 620px) { .ax-visual { display: none; } .ax-brand { padding-bottom: 46px; } }
+
+/* EBM receipts in the tenant statement. */
+.ax-ebm li { align-items: center; }
+.ax-ebm .ax-ebm-file { overflow-wrap: anywhere; }
+.ax-ebm .ax-ebm-get { margin-left: auto; min-width: 128px; min-height: 36px; padding: 6px 14px; border-radius: 10px; border: 1px solid var(--blue); background: #eef3ff; color: var(--blue-2); font-weight: 700; font-size: 13px; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; }
+.ax-ebm .ax-ebm-get:hover:not(:disabled) { background: var(--blue); color: #fff; }
+.ax-ebm .ax-ebm-get:disabled { opacity: .7; cursor: progress; }

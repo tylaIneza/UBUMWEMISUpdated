@@ -23,7 +23,7 @@ export async function lookupByTin(rawTin: string, client: ClientInfo) {
 
   return Promise.all(tenants.map(async (tenant) => {
     const [org, today] = await Promise.all([getOrg(tenant.orgId), orgToday(tenant.orgId)]);
-    const [contracts, open, last] = await Promise.all([
+    const [contracts, open, last, receipts] = await Promise.all([
       prisma.contract.findMany({
         where: { tenantId: tenant.id, status: { in: [...OCCUPYING_STATUSES] } },
         orderBy: { startDate: 'asc' },
@@ -39,6 +39,11 @@ export async function lookupByTin(rawTin: string, client: ClientInfo) {
         orderBy: { paidAt: 'desc' },
         select: { paidAt: true, amount: true, room: { select: { number: true } }, building: { select: { name: true } }, method: { select: { name: true } } },
       }),
+      prisma.document.findMany({
+        where: { orgId: tenant.orgId, entityType: 'Tenant', entityId: tenant.id, category: 'EBM_RECEIPT', archivedAt: null },
+        orderBy: [{ period: 'desc' }, { createdAt: 'desc' }],
+        select: { id: true, period: true, fileName: true },
+      }),
     ]);
     await audit(prisma, null, {
       action: 'TENANT_SELF_LOOKUP', entityType: 'Tenant', entityId: tenant.id,
@@ -53,6 +58,7 @@ export async function lookupByTin(rawTin: string, client: ClientInfo) {
         amountDue: c.amountDue, amountPaid: c.amountPaid, balance: c.balance, overdue: c.overdueFrom < today,
       })),
       outstanding: open.reduce((a, c) => a.plus(c.balance), new Decimal(0)),
+      ebmReceipts: receipts.map((r) => ({ id: r.id, period: r.period ? isoDate(r.period) : null, fileName: r.fileName })),
       lastPayment: last && { date: last.paidAt, amount: last.amount, room: last.room.number, building: last.building.name, method: last.method.name },
     };
   }));

@@ -7,6 +7,7 @@ import { inTransaction, prisma } from '../db.js';
 import { badRequest, forbidden, notFound } from '../errors.js';
 import { can, type Actor } from '../http/context.js';
 import type { PermissionKey } from '../auth/permissions.js';
+import { periodLabel, startOfMonth } from '../lib/dates.js';
 import { audit } from './audit.js';
 
 const STORAGE_ROOT = resolve(config.STORAGE_DIR);
@@ -17,7 +18,7 @@ const ENTITY_ACCESS: Record<string, PermissionKey> = {
   MaintenanceRequest: 'maintenance.view', Room: 'room.view', Building: 'building.view',
 };
 
-export const DOCUMENT_CATEGORIES = ['ID_DOCUMENT', 'PHOTO', 'CONTRACT', 'PAYMENT_EVIDENCE', 'RECEIPT', 'MAINTENANCE', 'OTHER'] as const;
+export const DOCUMENT_CATEGORIES = ['ID_DOCUMENT', 'PHOTO', 'CONTRACT', 'PAYMENT_EVIDENCE', 'RECEIPT', 'EBM_RECEIPT', 'MAINTENANCE', 'OTHER'] as const;
 
 /** Allowed types, each verified against the file's actual leading bytes (not just its name). */
 const TYPES: Array<{ mime: string; exts: string[]; test: (b: Buffer) => boolean }> = [
@@ -60,11 +61,17 @@ function assertAccess(actor: Actor, entityType: string): void {
   if (!can(actor, permission)) throw forbidden('You do not have access to documents of this record.');
 }
 
-export async function uploadDocument(actor: Actor, input: { entityType: string; entityId: string; category: string; fileName: string; buffer: Buffer }) {
+export async function uploadDocument(actor: Actor, input: { entityType: string; entityId: string; category: string; fileName: string; buffer: Buffer; period?: Date }) {
   assertAccess(actor, input.entityType);
   await assertEntity(actor.orgId, input.entityType, input.entityId);
   if (!input.buffer.length) throw badRequest('The file is empty.', 'FILE_EMPTY');
   const mimeType = detectFileType(input.fileName, input.buffer);
+  // An EBM receipt belongs to a tenant and one rent month, and is a PDF (tenants download it from the sign-in page).
+  const ebm = input.category === 'EBM_RECEIPT';
+  if (ebm && input.entityType !== 'Tenant') throw badRequest('An EBM receipt is attached to a tenant.', 'EBM_TENANT_ONLY');
+  if (ebm && mimeType !== 'application/pdf') throw badRequest('An EBM receipt must be a PDF file.', 'FILE_TYPE');
+  if (ebm && !input.period) throw badRequest('Choose the month this EBM receipt is for.', 'PERIOD_REQUIRED');
+  const period = ebm && input.period ? startOfMonth(input.period) : null;
   // The stored name is random: the client-supplied name is kept only as metadata and never used as a path.
   const storedName = `${randomBytes(16).toString('hex')}${extname(input.fileName).toLowerCase()}`;
   const safeName = input.fileName.replace(/[^\w.\- ()]/g, '_').slice(0, 200);
@@ -74,11 +81,11 @@ export async function uploadDocument(actor: Actor, input: { entityType: string; 
     const previous = await tx.document.findFirst({ where: { orgId: actor.orgId, entityType: input.entityType, entityId: input.entityId, category: input.category, fileName: safeName }, orderBy: { version: 'desc' } });
     const doc = await tx.document.create({
       data: {
-        orgId: actor.orgId, entityType: input.entityType, entityId: input.entityId, category: input.category, fileName: safeName, storedName, mimeType,
+        orgId: actor.orgId, entityType: input.entityType, entityId: input.entityId, category: input.category, period, fileName: safeName, storedName, mimeType,
         sizeBytes: input.buffer.length, sha256: createHash('sha256').update(input.buffer).digest('hex'), version: (previous?.version ?? 0) + 1, uploadedById: actor.userId,
       },
     });
-    await audit(tx, actor, { action: 'DOCUMENT_UPLOADED', entityType: input.entityType, entityId: input.entityId, summary: `Document "${safeName}" (${input.category}) uploaded, version ${doc.version}`, newValue: { documentId: doc.id, fileName: safeName, sizeBytes: doc.sizeBytes } });
+    await audit(tx, actor, { action: 'DOCUMENT_UPLOADED', entityType: input.entityType, entityId: input.entityId, summary: `Document "${safeName}" (${input.category}${period ? `, ${periodLabel(period)}` : ''}) uploaded, version ${doc.version}`, newValue: { documentId: doc.id, fileName: safeName, sizeBytes: doc.sizeBytes } });
     return doc;
   });
 }
@@ -89,7 +96,7 @@ export async function listDocuments(actor: Actor, entityType: string, entityId: 
   return prisma.document.findMany({
     where: { orgId: actor.orgId, entityType, entityId, archivedAt: null },
     orderBy: { createdAt: 'desc' },
-    select: { id: true, category: true, fileName: true, mimeType: true, sizeBytes: true, version: true, createdAt: true, uploadedBy: { select: { fullName: true } } },
+    select: { id: true, category: true, period: true, fileName: true, mimeType: true, sizeBytes: true, version: true, createdAt: true, uploadedBy: { select: { fullName: true } } },
   });
 }
 
@@ -113,4 +120,20 @@ export async function archiveDocument(actor: Actor, id: string) {
     await tx.document.update({ where: { id }, data: { archivedAt: new Date() } });
     await audit(tx, actor, { action: 'DOCUMENT_ARCHIVED', entityType: doc.entityType, entityId: doc.entityId, summary: `Document "${doc.fileName}" archived (file retained)` });
   });
+}
+
+/**
+ * Public download of an EBM receipt from the sign-in page: the tenant sends their TIN again with the receipt id,
+ * and the file is returned only if the receipt belongs to a tenant with that TIN. Every download is audited.
+ */
+export async function openEbmReceiptByTin(tin: string, id: string, client: { ip?: string | null }) {
+  const doc = await prisma.document.findFirst({ where: { id, category: 'EBM_RECEIPT', entityType: 'Tenant', archivedAt: null } });
+  const tenant = doc && await prisma.tenant.findFirst({ where: { id: doc.entityId, orgId: doc.orgId, tin, status: { not: 'ARCHIVED' } } });
+  if (!doc || !tenant) throw notFound('EBM receipt');
+  const path = join(STORAGE_ROOT, doc.storedName);
+  if (!path.startsWith(STORAGE_ROOT)) throw notFound('EBM receipt');
+  const info = await stat(path).catch(() => null);
+  if (!info) throw notFound('The stored file for this EBM receipt');
+  await audit(prisma, null, { action: 'EBM_RECEIPT_DOWNLOADED', entityType: 'Tenant', entityId: tenant.id, summary: `EBM receipt "${doc.fileName}" downloaded from the sign-in page (${client.ip ?? 'unknown IP'})` }, doc.orgId);
+  return { doc, stream: createReadStream(path), size: info.size };
 }
