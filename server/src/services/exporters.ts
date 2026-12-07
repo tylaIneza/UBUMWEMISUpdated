@@ -78,10 +78,31 @@ function columnWidths(table: ReportTable, currency: string, available: number): 
     const longest = Math.max(...sample.map((s) => s.length));
     // Never narrower than the longest word of the heading, so headings do not break inside a word.
     const word = Math.max(...c.label.split(/\s+/).map((w) => w.length)) + 1;
+    // A description gets the widest column and wraps over several lines.
+    if (c.type === 'longtext') return Math.min(Math.max(longest, 24), 60);
     return Math.min(Math.max(longest, word, 5), c.type === 'text' ? 26 : 16);
   });
   const total = weights.reduce((a, w) => a + w, 0);
   return weights.map((w) => (w / total) * available);
+}
+
+/**
+ * Widths for a table with a description-like column: every other column gets the width its content needs
+ * (up to a limit, measured in the table's font, header in bold), and the description takes the rest, so it
+ * wraps over several lines instead of squeezing dates, numbers and amounts into broken words.
+ */
+function fitAroundLongText(doc: PDFKit.PDFDocument, table: ReportTable, currency: string, available: number, size: number, pad: number): number[] {
+  const measure = (text: string, bold: boolean) => doc.font(bold ? 'Helvetica-Bold' : 'Helvetica').fontSize(size).widthOfString(pdfText(text));
+  const natural = table.columns.map((c) => {
+    if (c.type === 'longtext') return 0;
+    const cells = [...table.rows.slice(0, 200).map((r) => formatCell(r[c.key], c.type, currency)), table.totals ? formatCell(table.totals[c.key], c.type, currency) : ''];
+    const heading = Math.max(...c.label.split(/\s+/).map((w) => measure(w, true)));
+    return Math.min(Math.max(heading, ...cells.map((t) => measure(t, false))) + pad * 2 + 2, available * 0.22);
+  });
+  const longCount = table.columns.filter((c) => c.type === 'longtext').length;
+  const rest = available - natural.reduce((a, w) => a + w, 0);
+  if (rest < longCount * available * 0.25) return columnWidths(table, currency, available);
+  return natural.map((w, i) => (table.columns[i]!.type === 'longtext' ? rest / longCount : w));
 }
 
 const initials = (name: string) => name.replace(/\b(LTD|LIMITED|LLC|SARL|CO)\b\.?/gi, '').split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]!.toUpperCase()).join('') || 'R';
@@ -108,7 +129,7 @@ function drawTable(doc: PDFKit.PDFDocument, table: ReportTable, currency: string
   const bottom = () => doc.page.height - doc.page.margins.bottom - 6;
   const size = table.columns.length > 13 ? 6 : table.columns.length > 9 ? 7 : 8;
   const pad = 4;
-  const widths = columnWidths(table, currency, width);
+  const widths = table.columns.some((c) => c.type === 'longtext') ? fitAroundLongText(doc, table, currency, width, size, pad) : columnWidths(table, currency, width);
   const numeric = (t: ColumnType) => t === 'money' || t === 'number' || t === 'percent';
 
   const rowHeight = (cells: string[], bold: boolean) => {
@@ -536,7 +557,7 @@ export async function reportToExcel(report: Report): Promise<Buffer> {
     const n = table.columns.length;
     ws.columns = table.columns.map((c) => {
       const longest = Math.max(c.label.length + (c.type === 'money' ? report.currency.length + 3 : 0), ...table.rows.slice(0, 200).map((row) => formatCell(row[c.key], c.type, report.currency).length));
-      return { key: c.key, width: Math.min(Math.max(longest + 3, 10), 48), style: numFmt(c.type) ? { numFmt: numFmt(c.type) } : {} };
+      return { key: c.key, width: c.type === 'longtext' ? Math.min(Math.max(longest + 3, 30), 60) : Math.min(Math.max(longest + 3, 10), 48), style: numFmt(c.type) ? { numFmt: numFmt(c.type) } : {} };
     });
     const company = ws.getCell(1, 1);
     company.value = issuer.name;
@@ -562,6 +583,7 @@ export async function reportToExcel(report: Report): Promise<Buffer> {
         const cell = added.getCell(i + 1);
         if (k % 2 === 1) cell.fill = fill(SOFT);
         cell.border = { bottom: thin(LINE) };
+        cell.alignment = { vertical: 'top', wrapText: true, ...(numFmt(c.type) && c.type !== 'date' ? { horizontal: 'right' as const } : {}) };
         if (c.type === 'status') {
           const tone = statusTone(String(row[c.key] ?? ''));
           if (tone) cell.font = { bold: true, color: { argb: argb(TONES[tone]) } };

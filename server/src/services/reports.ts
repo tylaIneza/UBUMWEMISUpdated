@@ -17,7 +17,8 @@ import { OCCUPYING_STATUSES } from './property.js';
 // exporter and the Excel exporter all render. Numbers therefore cannot differ between
 // what is shown, printed and exported.
 
-export type ColumnType = 'text' | 'money' | 'number' | 'date' | 'datetime' | 'percent' | 'status';
+/** `longtext`: free text such as a description; wraps over several lines in a wider column. */
+export type ColumnType = 'text' | 'longtext' | 'money' | 'number' | 'date' | 'datetime' | 'percent' | 'status';
 
 export interface ReportColumn {
   key: string;
@@ -704,7 +705,7 @@ async function buildingMonthlyReport(ctx: Ctx): Promise<Built> {
     });
     sections.push({
       title: `${b.name} — expenses`,
-      columns: [col('date', 'Date', 'date'), col('number', 'No.'), col('category', 'Category'), col('room', 'Room'), col('description', 'Description'), col('amount', 'Amount', 'money')],
+      columns: [col('date', 'Date', 'date'), col('number', 'No.'), col('category', 'Category'), col('room', 'Room'), col('description', 'Description', 'longtext'), col('amount', 'Amount', 'money')],
       rows: expenses.map((e) => ({ date: e.expenseDate, number: e.number, category: e.category.name, room: e.room?.number ?? '', description: e.description, amount: e.amount })),
       totals: { date: 'TOTAL', amount: t.expenses },
     });
@@ -941,7 +942,7 @@ async function expenseReport(ctx: Ctx): Promise<Built> {
       { title: 'By category', columns: [col('name', 'Category'), col('count', 'Entries', 'number'), col('amount', 'Amount', 'money')], rows: group((e) => e.category.name), totals: { name: 'TOTAL', count: approved.length, amount: total } },
       {
         title: 'Expense entries',
-        columns: [col('date', 'Date', 'date'), col('number', 'No.'), col('building', 'Building'), col('location', 'Floor / room'), col('category', 'Category'), col('description', 'Description'), col('supplier', 'Supplier'), col('method', 'Method'), col('reference', 'Reference'), col('amount', 'Amount', 'money'), col('status', 'Status', 'status'), col('maintenance', 'Maintenance'), col('recordedBy', 'Recorded by'), col('approvedBy', 'Approved by')],
+        columns: [col('date', 'Date', 'date'), col('number', 'No.'), col('building', 'Building'), col('location', 'Floor / room'), col('category', 'Category'), col('description', 'Description', 'longtext'), col('supplier', 'Supplier'), col('method', 'Method'), col('reference', 'Reference'), col('amount', 'Amount', 'money'), col('status', 'Status', 'status'), col('maintenance', 'Maintenance'), col('recordedBy', 'Recorded by'), col('approvedBy', 'Approved by')],
         rows: expenses.map((e) => ({ date: e.expenseDate, number: e.number, building: e.building?.name ?? 'Organization-wide', location: [e.floor?.name, e.room?.number].filter(Boolean).join(' / '), category: e.category.name, description: e.description, supplier: e.supplier ?? '', method: e.method?.name ?? '', reference: e.reference ?? '', amount: e.amount, status: e.status, maintenance: e.maintenance?.number ?? '', recordedBy: e.recordedBy.fullName, approvedBy: e.approvedBy?.fullName ?? '' })),
         totals: { date: 'TOTAL (approved)', amount: total },
       },

@@ -8,11 +8,11 @@ import { amount, date, dateTime, label, monthRange, percent } from '../format';
 import { useApi } from '../shared';
 import { Alert, Badge, Button, Card, Empty, enumOpts, ErrorBox, Loading, opts, PageHead, Select, TextInput } from '../ui';
 
-type ColType = 'text' | 'money' | 'number' | 'date' | 'datetime' | 'percent' | 'status';
+type ColType = 'text' | 'longtext' | 'money' | 'number' | 'date' | 'datetime' | 'percent' | 'status';
 
 function cell(value: unknown, type: ColType, totals = false) {
   if (totals && typeof value === 'string' && !/^-?\d/.test(value)) return value;
-  if (value === null || value === undefined || value === '') return type === 'text' || type === 'status' || type === 'date' ? '' : '—';
+  if (value === null || value === undefined || value === '') return type === 'text' || type === 'longtext' || type === 'status' || type === 'date' ? '' : '—';
   switch (type) {
     case 'money': return amount(value);
     case 'number': return Number(value).toLocaleString('en-US');
@@ -100,9 +100,9 @@ export function ReportView({ report }: { report: any }) {
           {t.rows.length === 0 ? <div className="rpt-empty">No records for the selected filters.</div> : (
             <div className="rpt-tablewrap">
               <table className={`rpt-table ${t.columns.length > 9 ? 'dense' : ''}`}>
-                <thead><tr>{t.columns.map((c: any) => <th key={c.key} scope="col" className={isNum(c.type) ? 'num' : ''}>{c.label}</th>)}</tr></thead>
+                <thead><tr>{t.columns.map((c: any) => <th key={c.key} scope="col" className={isNum(c.type) ? 'num' : c.type === 'longtext' ? 'long' : ''}>{c.label}</th>)}</tr></thead>
                 <tbody>
-                  {t.rows.map((r: any, i: number) => <tr key={i}>{t.columns.map((c: any) => <td key={c.key} className={isNum(c.type) ? 'num' : ''}>{sheetCell(r[c.key], c.type)}</td>)}</tr>)}
+                  {t.rows.map((r: any, i: number) => <tr key={i}>{t.columns.map((c: any) => <td key={c.key} className={isNum(c.type) ? 'num' : c.type === 'longtext' ? 'long' : ''}>{sheetCell(r[c.key], c.type)}</td>)}</tr>)}
                 </tbody>
                 {t.totals && <tfoot><tr>{t.columns.map((c: any) => <td key={c.key} className={isNum(c.type) && !(typeof t.totals[c.key] === 'string' && !/^-?\d/.test(t.totals[c.key])) ? 'num' : ''}>{t.totals[c.key] === undefined ? '' : sheetCell(t.totals[c.key], c.type, true)}</td>)}</tr></tfoot>}
               </table>

@@ -86,3 +86,6 @@
 .rpt-picker-icon { flex: none; width: 30px; height: 30px; border-radius: 9px; display: grid; place-items: center; background: rgba(111, 162, 255, 0.12); color: #8fb4ff; }
 .rpt-picker-item[aria-selected='true'] .rpt-picker-icon { background: linear-gradient(145deg, #3b82f6, #2f6bff); color: #fff; }
 @media print { .rpt-picker { display: none; } }
+/* Free text such as an expense description: a wide column that wraps, keeping the line breaks typed. */
+.rpt-table td, .rpt-table.dense td { vertical-align: top; }
+.rpt-table .long { min-width: 240px; max-width: 460px; white-space: pre-line; overflow-wrap: anywhere; line-height: 1.4; }
