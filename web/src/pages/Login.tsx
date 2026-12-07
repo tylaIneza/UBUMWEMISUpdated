@@ -460,7 +460,12 @@ function BalanceCheck() {
     const digits = tin.replace(/[\s\-./]/g, '');
     if (!/^\d{9}$/.test(digits)) { setError('Enter the 9-digit TIN number from your RDB certificate.'); return; }
     setBusy(true); setError('');
-    try { setResults((await api.post<{ results: BalanceResult[] }>('/public/tenant-balance', { tin: digits })).results); setCheckedTin(digits); }
+    try {
+      // Fill in any list the server left out (e.g. an older server without EBM receipts), so the statement always shows.
+      const { results: found } = await api.post<{ results: BalanceResult[] }>('/public/tenant-balance', { tin: digits });
+      setResults(found.map((r) => ({ ...r, rooms: r.rooms ?? [], unpaid: r.unpaid ?? [], ebmReceipts: r.ebmReceipts ?? [], lastPayment: r.lastPayment ?? null })));
+      setCheckedTin(digits);
+    }
     catch (err) { setError(errorMessage(err)); }
     setBusy(false);
   };
