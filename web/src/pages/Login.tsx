@@ -3,6 +3,7 @@ import { Link, Navigate, useNavigate } from 'react-router-dom';
 import { api, ApiError, errorMessage } from '../api';
 import { useAuth } from '../auth';
 import { dateTime, date as fmtDate, money, month } from '../format';
+import { PdfPages } from '../pdf';
 import { devicePlatform, isInstalledApp, useInstallApp } from '../pwa';
 import './login.css';
 
@@ -415,7 +416,7 @@ function guessType(fileName: string): string {
 
 const isImage = (r: EbmReceipt) => (r.mimeType ?? '').startsWith('image/');
 
-/** Shows one EBM receipt on screen (a photo as it is, a PDF in the browser's PDF viewer) with a download button. */
+/** Shows one EBM receipt on screen (a photo as it is, a PDF drawn page by page with pdf.js) with a download button. */
 function EbmViewer({ receipt, blob, onClose }: { receipt: EbmReceipt; blob: Blob; onClose: () => void }) {
   const ref = useRef<HTMLDialogElement>(null);
   const [url] = useState(() => URL.createObjectURL(blob));
@@ -435,9 +436,7 @@ function EbmViewer({ receipt, blob, onClose }: { receipt: EbmReceipt; blob: Blob
         {isImage(receipt)
           ? <img src={url} alt={title} />
           : (
-            <object data={url} type="application/pdf" aria-label={title}>
-              <div className="ax-ebm-fallback"><p>This phone cannot show the PDF here. Download it to open it.</p></div>
-            </object>
+            <PdfPages blob={blob} label={title} fallback={<div className="ax-ebm-fallback"><p>This PDF cannot be shown here. Download it to open it.</p></div>} />
           )}
       </div>
       <div className="ax-guide-foot"><button type="button" className="ax-cta" onClick={() => saveBlob(blob, receipt.fileName)}>Download {isImage(receipt) ? 'image' : 'PDF'}</button></div>
