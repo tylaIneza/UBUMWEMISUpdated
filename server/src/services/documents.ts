@@ -115,6 +115,24 @@ export async function openDocument(actor: Actor, id: string) {
   return { doc, stream: createReadStream(path), size: info.size };
 }
 
+/** Corrects the month an EBM receipt is for. */
+export async function setEbmReceiptPeriod(actor: Actor, id: string, period: Date) {
+  return inTransaction(async (tx) => {
+    const doc = await tx.document.findFirst({ where: { id, orgId: actor.orgId, archivedAt: null } });
+    if (!doc) throw notFound('Document');
+    assertAccess(actor, doc.entityType);
+    if (doc.category !== 'EBM_RECEIPT') throw badRequest('Only an EBM receipt has a month.', 'NOT_EBM_RECEIPT');
+    const month = startOfMonth(period);
+    const updated = await tx.document.update({ where: { id }, data: { period: month } });
+    await audit(tx, actor, {
+      action: 'EBM_RECEIPT_MONTH_CHANGED', entityType: doc.entityType, entityId: doc.entityId,
+      summary: `EBM receipt "${doc.fileName}" moved from ${doc.period ? periodLabel(doc.period) : 'no month'} to ${periodLabel(month)}`,
+      oldValue: { period: doc.period }, newValue: { period: month },
+    });
+    return updated;
+  });
+}
+
 export async function archiveDocument(actor: Actor, id: string) {
   return inTransaction(async (tx) => {
     const doc = await tx.document.findFirst({ where: { id, orgId: actor.orgId, archivedAt: null } });

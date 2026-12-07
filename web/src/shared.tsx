@@ -175,51 +175,76 @@ const CATEGORIES = ['ID_DOCUMENT', 'PHOTO', 'CONTRACT', 'PAYMENT_EVIDENCE', 'REC
 export function EbmReceiptsPanel({ tenantId, today }: { tenantId: string; today: string }) {
   const { can } = useAuth();
   const q = useApi('/documents', { entityType: 'Tenant', entityId: tenantId });
-  const [period, setPeriod] = useState(today.slice(0, 7));
+  const [period, setPeriod] = useState('');
+  const [file, setFile] = useState<File | null>(null);
+  const [editing, setEditing] = useState<{ id: string; period: string } | null>(null);
   const [error, setError] = useState<unknown>(null);
   const input = useRef<HTMLInputElement>(null);
-  const upload = useAction(async (file: File) => {
+  const upload = useAction(async (v: { file: File; period: string }) => {
     const form = new FormData();
     form.set('entityType', 'Tenant');
     form.set('entityId', tenantId);
     form.set('category', 'EBM_RECEIPT');
-    form.set('period', period);
-    form.set('file', file);
+    form.set('period', v.period);
+    form.set('file', v.file);
     return api.post('/documents', form);
   }, 'EBM receipt uploaded.');
+  const move = useAction((v: { id: string; period: string }) => api.patch(`/documents/${v.id}/period`, { period: v.period }), 'Month changed.');
   const archive = useAction((id: string) => api.del(`/documents/${id}`), 'EBM receipt removed.');
   const rows = (q.data?.items ?? []).filter((d: any) => d.category === 'EBM_RECEIPT')
     .sort((a: any, b: any) => String(b.period ?? '').localeCompare(String(a.period ?? '')) || String(b.createdAt).localeCompare(String(a.createdAt)));
+  const maxMonth = today.slice(0, 7);
+  const send = async () => {
+    if (!file || !period) return;
+    setError(null);
+    try {
+      await upload.mutateAsync({ file, period });
+      setFile(null);
+      setPeriod('');
+      if (input.current) input.current.value = '';
+    } catch (err) { setError(err); }
+  };
   return (
     <div className="stack">
       <p className="muted">Upload the EBM receipt (PDF or photo) for each month. The tenant sees these on the sign-in page after entering their TIN number, and can view and download them.</p>
       {can('document.upload') && (
         <div className="row no-print" style={{ alignItems: 'flex-end' }}>
           <div className="field">
-            <label className="label" htmlFor="ebm-month">Month</label>
-            <input id="ebm-month" type="month" className="input" value={period} max={today.slice(0, 7)} onChange={(e) => setPeriod(e.target.value)} />
+            <label className="label" htmlFor="ebm-month">1. Month of the receipt</label>
+            <input id="ebm-month" type="month" className={`input ${file && !period ? 'invalid' : ''}`} value={period} max={maxMonth} onChange={(e) => setPeriod(e.target.value)} />
           </div>
           <div className="field">
-            <span className="label">EBM receipt (PDF, JPG, PNG or WEBP — max 10 MB)</span>
-            <input ref={input} type="file" className="input" accept=".pdf,.jpg,.jpeg,.png,.webp,application/pdf,image/jpeg,image/png,image/webp" aria-label="Choose the EBM receipt file" disabled={!period || upload.isPending}
-              onChange={async (e) => {
-                const file = e.target.files?.[0];
-                if (!file) return;
-                setError(null);
-                try { await upload.mutateAsync(file); } catch (err) { setError(err); }
-                if (input.current) input.current.value = '';
-              }} />
+            <span className="label">2. EBM receipt (PDF, JPG, PNG or WEBP — max 10 MB)</span>
+            <input ref={input} type="file" className="input" accept=".pdf,.jpg,.jpeg,.png,.webp,application/pdf,image/jpeg,image/png,image/webp" aria-label="Choose the EBM receipt file"
+              onChange={(e) => setFile(e.target.files?.[0] ?? null)} />
           </div>
-          {upload.isPending && <span className="muted" style={{ paddingBottom: 8 }}>Uploading…</span>}
+          <Button variant="primary" disabled={!file || !period || upload.isPending} onClick={send}>
+            {upload.isPending ? 'Uploading…' : period ? `Upload for ${month(`${period}-01`)}` : 'Choose the month first'}
+          </Button>
         </div>
       )}
       <ErrorBox error={error ?? q.error} />
-      <Table rows={q.data ? rows : undefined} empty={<Empty title="No EBM receipts yet">Choose a month and upload its EBM receipt (PDF or photo).</Empty>} columns={[
-        { header: 'Month', cell: (d: any) => <strong>{d.period ? month(d.period) : '—'}</strong> },
+      <Table rows={q.data ? rows : undefined} empty={<Empty title="No EBM receipts yet">Choose the month, then the file, and press Upload.</Empty>} columns={[
+        {
+          header: 'Month', cell: (d: any) => editing && editing.id === d.id ? (
+            <span className="row" style={{ gap: 6, flexWrap: 'nowrap' }}>
+              <input type="month" className="input" aria-label="New month" value={editing.period} max={maxMonth} onChange={(e) => setEditing({ id: d.id, period: e.target.value })} style={{ width: 170 }} />
+              <Button size="sm" variant="primary" disabled={!editing.period || move.isPending} onClick={() => move.mutate(editing, { onSuccess: () => setEditing(null), onError: (e) => setError(e) })}>Save</Button>
+              <Button size="sm" variant="ghost" onClick={() => setEditing(null)}>Cancel</Button>
+            </span>
+          ) : <strong>{d.period ? month(d.period) : '—'}</strong>,
+        },
         { header: 'File', cell: (d: any) => can('document.view') ? <a href={api.url(`/documents/${d.id}/download`)}>{d.fileName}</a> : d.fileName },
         { header: 'Size', cell: (d: any) => fileSize(d.sizeBytes), hideSm: true },
         { header: 'Uploaded', cell: (d: any) => <>{dateTime(d.createdAt)}<span className="muted small"> · {d.uploadedBy.fullName}</span></>, hideSm: true },
-        { header: '', cell: (d: any) => can('document.upload') ? <Button size="sm" variant="ghost" onClick={() => archive.mutate(d.id, { onError: (e) => setError(e) })}>Remove</Button> : null },
+        {
+          header: '', cell: (d: any) => can('document.upload') && editing?.id !== d.id ? (
+            <span className="row" style={{ gap: 4, flexWrap: 'nowrap' }}>
+              <Button size="sm" variant="ghost" onClick={() => setEditing({ id: d.id, period: String(d.period ?? '').slice(0, 7) })}>Change month</Button>
+              <Button size="sm" variant="ghost" onClick={() => archive.mutate(d.id, { onError: (e) => setError(e) })}>Remove</Button>
+            </span>
+          ) : null,
+        },
       ]} />
     </div>
   );

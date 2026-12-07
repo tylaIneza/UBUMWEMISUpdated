@@ -75,6 +75,13 @@ describe('EBM receipts (uploaded per month, downloaded with the TIN)', () => {
     expect(Buffer.from(ok.body).subarray(0, 5).toString()).toBe('%PDF-');
     expect(await prisma.auditLog.count({ where: { action: 'EBM_RECEIPT_DOWNLOADED', entityId: tenant.id } })).toBe(1);
 
+    // A receipt saved under the wrong month can be moved to the right one.
+    const moved = await request(app).patch(`/api/v1/documents/${r!.ebmReceipts[0]!.id}/period`).set('Cookie', staff.cookie).set('X-CSRF-Token', staff.csrf).send({ period: '2026-09' });
+    expect(moved.status).toBe(200);
+    const [again] = await lookupByTin(tin, { ip: '127.0.0.1' });
+    expect(again!.ebmReceipts.map((e) => e.period)).toEqual(['2026-11-01', '2026-10-01', '2026-09-01']);
+    expect(await prisma.auditLog.count({ where: { action: 'EBM_RECEIPT_MONTH_CHANGED', entityId: tenant.id } })).toBe(1);
+
     // Another TIN cannot fetch this tenant's receipt.
     const wrong = await request(app).post('/api/v1/public/tenant-ebm-receipt').send({ tin: '000000003', id: r!.ebmReceipts[0]!.id });
     expect(wrong.status).toBe(404);

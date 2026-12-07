@@ -312,6 +312,10 @@ propertyRouter.get('/documents/:id/download', requirePermission('document.view')
   res.setHeader('Content-Disposition', `attachment; filename*=UTF-8''${encodeURIComponent(doc.fileName)}`);
   stream.pipe(res);
 });
+propertyRouter.patch('/documents/:id/period', requirePermission('document.upload'), async (req, res) => {
+  const body = z.object({ period: z.string().regex(/^\d{4}-\d{2}$/, 'Choose a month.') }).parse(req.body);
+  res.json(await documents.setEbmReceiptPeriod(actorOf(req), zId.parse(req.params.id), parseDate(`${body.period}-01`)));
+});
 propertyRouter.delete('/documents/:id', requirePermission('document.upload'), async (req, res) => {
   await documents.archiveDocument(actorOf(req), zId.parse(req.params.id));
   res.json({ ok: true });
