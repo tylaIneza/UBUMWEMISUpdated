@@ -128,8 +128,28 @@ const FragmentRow = ({ children }: { children: React.ReactNode }) => <>{children
 
 export function PaymentsTable({ params, showTenant = true, pageSize = 15 }: { params: Query; showTenant?: boolean; pageSize?: number }) {
   const [page, setPage] = useState(1);
+  const { can, me } = useAuth();
+  const toast = useToast();
   const q = useApi('/payments', { ...params, page, pageSize });
+  const verify = useAction((id: string) => api.post(`/payments/${id}/verify`), 'Payment verified.');
   if (q.error) return <ErrorBox error={q.error} />;
+  const canVerify = can('payment.verify');
+  /** Verify straight from the list; the person who recorded a payment cannot verify it themselves. */
+  const status = (p: any) => {
+    if (p.type === 'REVERSAL') return <Badge status="REVERSAL" />;
+    if (p.status === 'REVERSED') return <Badge status="REVERSED" />;
+    if (p.verifiedAt) return <Badge status="VERIFIED" />;
+    const pending = <Badge status="PENDING" text="Unverified" />;
+    if (!canVerify) return pending;
+    if (p.recordedBy?.id === me?.user.id) return <span className="row" style={{ gap: 6, flexWrap: 'nowrap' }} title="You recorded this payment, so another user must verify it.">{pending}<span className="muted small nowrap">another user verifies</span></span>;
+    const busy = verify.isPending && verify.variables === p.id;
+    return (
+      <span className="row" style={{ gap: 6, flexWrap: 'nowrap' }}>
+        {pending}
+        <Button size="sm" disabled={verify.isPending} onClick={() => verify.mutate(p.id, { onError: (err) => toast(errorMessage(err), 'error') })}>{busy ? 'Verifying…' : 'Verify'}</Button>
+      </span>
+    );
+  };
   return (
     <>
       <Table rows={q.data?.items} empty={<Empty title="No payments">No payments have been recorded for this selection.</Empty>} columns={[
@@ -138,7 +158,7 @@ export function PaymentsTable({ params, showTenant = true, pageSize = 15 }: { pa
         ...(showTenant ? [{ header: 'Tenant', cell: (p: any) => p.tenant.fullName }, { header: 'Room', cell: (p: any) => `${p.room.number} · ${p.building.name}`, hideSm: true }] : []),
         { header: 'Method', cell: (p: any) => <>{p.method.name}{p.reference && <span className="muted small"> · {p.reference}</span>}</>, hideSm: true },
         { header: 'Amount', num: true, cell: (p: any) => <span className="strong">{money(p.amount)}</span> },
-        { header: 'Status', cell: (p: any) => p.type === 'REVERSAL' ? <Badge status="REVERSAL" /> : p.status === 'REVERSED' ? <Badge status="REVERSED" /> : p.verifiedAt ? <Badge status="VERIFIED" /> : <Badge status="PENDING" text="Unverified" /> },
+        { header: 'Status', cell: status },
         { header: 'EBM', hideSm: true, cell: (p: any) => p.invoice ? (p.invoice.ebmReference ?? <Badge status={p.invoice.status} />) : '—' },
       ]} />
       <Pager data={q.data} onPage={setPage} />
