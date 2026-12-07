@@ -215,7 +215,7 @@ export function TenantDetail() {
         <Modal title={`Assign a room to ${t.fullName}`} onClose={() => setDialog('')}>
           {!rooms.data ? <Loading /> : (
             <AutoForm submitLabel="Assign room" onCancel={() => setDialog('')} initial={{ startDate: me!.organization.today }} fields={[
-              { name: 'roomId', label: 'Room', type: 'select', required: true, options: vacantRoomOptions(rooms.data), placeholder: 'Choose a vacant room…' },
+              { name: 'roomId', label: 'Room', type: 'select', searchable: true, required: true, options: vacantRoomOptions(rooms.data), placeholder: 'Choose a vacant room…', hint: 'Search by building, floor, room number or rent.' },
               { name: 'startDate', label: 'Moved in on', type: 'date', required: true, hint: 'Rent is counted from this day.' },
             ]} onSubmit={async (v) => { await assignRoom.mutateAsync(v); setDialog(''); }}>
               <p className="muted small">No contract is made. {t.fullName} rents the room, rent is billed every month and you can record payments. You can give a contract later, whenever you decide.</p>
@@ -262,7 +262,7 @@ export function RegisterTenant() {
         <AutoForm submitLabel="Save tenant" onCancel={() => navigate(-1)} initial={{ roomId: params.get('roomId') ?? '', startDate: me!.organization.today, idType: 'NATIONAL_ID' }} fields={[
           TENANT_FIELDS[0]!,
           ...(canAssign ? [
-            { name: 'roomId', label: 'Room', type: 'select' as const, options: vacantRoomOptions(rooms.data), placeholder: 'No room yet', hint: 'Only vacant rooms are listed.' },
+            { name: 'roomId', label: 'Room', type: 'select' as const, searchable: true, options: vacantRoomOptions(rooms.data), placeholder: 'No room yet', hint: 'Only vacant rooms are listed. Search by building, floor, room number or rent.' },
             { name: 'startDate', label: 'Moved in on', type: 'date' as const, required: true, when: (v: any) => Boolean(v.roomId), hint: 'Rent is counted from this day.' },
           ] : []),
           ...TENANT_FIELDS.slice(1),

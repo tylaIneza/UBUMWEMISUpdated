@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useId, useRef, useState, type ButtonHTMLAttributes, type FormEvent, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useId, useRef, useState, type ButtonHTMLAttributes, type FormEvent, type KeyboardEvent, type ReactNode } from 'react';
 import { ApiError, errorMessage } from './api';
 import { label } from './format';
 
@@ -231,11 +231,72 @@ export function Field({ label: text, error, hint, children, full, required }: { 
   );
 }
 
+/**
+ * A dropdown you can type into: click it, type part of a name (every word must match, in any order,
+ * ignoring case) and pick from the matching options with the mouse or the arrow keys and Enter.
+ */
+export function SearchSelect({ id, value, onChange, options, placeholder, invalid }: {
+  id?: string;
+  value: string;
+  onChange: (value: string) => void;
+  options: Array<{ value: string; label: string }>;
+  placeholder?: string;
+  invalid?: boolean;
+}) {
+  const [open, setOpen] = useState(false);
+  const [query, setQuery] = useState('');
+  const [active, setActive] = useState(0);
+  const listRef = useRef<HTMLUListElement>(null);
+  const listId = useId();
+  const selected = options.find((o) => o.value === value);
+  const words = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  const shown = options.filter((o) => words.every((w) => o.label.toLowerCase().includes(w)));
+
+  const choose = (v: string) => { onChange(v); setOpen(false); setQuery(''); };
+  const openList = () => { setOpen(true); setQuery(''); setActive(Math.max(0, options.findIndex((o) => o.value === value))); };
+  useEffect(() => { listRef.current?.children[active]?.scrollIntoView({ block: 'nearest' }); }, [active, open]);
+
+  function onKey(e: KeyboardEvent<HTMLInputElement>) {
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault();
+      if (!open) { openList(); return; }
+      setActive((i) => Math.min(Math.max(i + (e.key === 'ArrowDown' ? 1 : -1), 0), Math.max(shown.length - 1, 0)));
+    } else if (e.key === 'Enter' && open) {
+      e.preventDefault();
+      if (shown[active]) choose(shown[active].value);
+    } else if (e.key === 'Escape' && open) {
+      e.preventDefault();
+      setOpen(false);
+      setQuery('');
+    }
+  }
+
+  return (
+    <div className="combo">
+      <input id={id} className={`input ${invalid ? 'invalid' : ''}`} role="combobox" aria-expanded={open} aria-controls={listId} aria-autocomplete="list" autoComplete="off"
+        value={open ? query : (selected?.label ?? '')} placeholder={open ? 'Type to search…' : (placeholder ?? 'Select…')}
+        onFocus={openList} onClick={() => { if (!open) openList(); }} onBlur={() => { setOpen(false); setQuery(''); }} onKeyDown={onKey}
+        onChange={(e) => { setQuery(e.target.value); setActive(0); if (!open) setOpen(true); }} />
+      {value && !open && <button type="button" className="combo-clear" aria-label="Clear" onClick={() => onChange('')}>×</button>}
+      {open && (
+        <ul id={listId} ref={listRef} className="combo-list" role="listbox">
+          {shown.length === 0 ? <li className="combo-empty muted">No match for “{query.trim()}”</li> : shown.map((o, i) => (
+            <li key={o.value} role="option" aria-selected={o.value === value} className={`${i === active ? 'active' : ''} ${o.value === value ? 'chosen' : ''}`}
+              onMouseDown={(e) => { e.preventDefault(); choose(o.value); }} onMouseEnter={() => setActive(i)}>{o.label}</li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
 export interface FieldDef {
   name: string;
   label: string;
   type?: 'text' | 'money' | 'number' | 'date' | 'select' | 'textarea' | 'checkbox' | 'password' | 'email' | 'tel';
   options?: Array<{ value: string; label: string }>;
+  /** For a select: show a search box that narrows the options as you type. */
+  searchable?: boolean;
   required?: boolean;
   hint?: ReactNode;
   full?: boolean;
@@ -308,7 +369,9 @@ export function AutoForm({ fields, initial, onSubmit, submitLabel = 'Save', onCa
             ) : (
               <Field key={f.name} label={f.label} error={errors[f.name]} hint={f.hint} full={f.full ?? f.type === 'textarea'} required={f.required}>
                 {(id) =>
-                  f.type === 'select' ? (
+                  f.type === 'select' && f.searchable ? (
+                    <SearchSelect id={id} invalid={Boolean(errors[f.name])} value={values[f.name] ?? ''} onChange={(v) => set(f.name, v)} options={f.options ?? []} placeholder={f.placeholder} />
+                  ) : f.type === 'select' ? (
                     <select id={id} className={`input ${errors[f.name] ? 'invalid' : ''}`} value={values[f.name] ?? ''} onChange={(e) => set(f.name, e.target.value)}>
                       <option value="">{f.placeholder ?? 'Select…'}</option>
                       {f.options?.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}

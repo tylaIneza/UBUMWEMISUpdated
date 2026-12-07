@@ -194,3 +194,14 @@ dialog.modal::backdrop { background: rgba(16, 24, 40, 0.45); }
   .room-grid { grid-template-columns: repeat(3, 1fr); gap: 8px; padding: 0; } .room-card { break-inside: avoid; }
 }
 .print-only { display: none; }
+
+/* Dropdown you can type into (SearchSelect). */
+.combo { position: relative; }
+.combo .input { padding-right: 28px; cursor: text; }
+.combo-clear { position: absolute; right: 6px; top: 50%; transform: translateY(-50%); border: 0; background: none; color: var(--text-3); font-size: 18px; line-height: 1; cursor: pointer; padding: 2px 4px; }
+.combo-clear:hover { color: var(--text); }
+.combo-list { position: absolute; z-index: 50; left: 0; right: 0; top: calc(100% + 4px); margin: 0; padding: 4px; list-style: none; max-height: 280px; overflow-y: auto; background: var(--surface); border: 1px solid var(--border-strong); border-radius: 8px; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.18); }
+.combo-list li { padding: 7px 10px; border-radius: 5px; cursor: pointer; }
+.combo-list li.active { background: var(--accent-soft); }
+.combo-list li.chosen { font-weight: 650; }
+.combo-list li.combo-empty { cursor: default; }
