@@ -382,23 +382,61 @@ interface BalanceResult {
   rooms: Array<{ room: string; floor: string; building: string; monthlyRent: string }>;
   unpaid: Array<{ period: string; room: string; building: string; dueDate: string; amountDue: string; amountPaid: string; balance: string; overdue: boolean }>;
   outstanding: string;
-  ebmReceipts: Array<{ id: string; period: string | null; fileName: string }>;
+  ebmReceipts: EbmReceipt[];
   lastPayment: { date: string; amount: string; room: string; building: string; method: string } | null;
 }
 
-/** Downloads one EBM receipt. The TIN goes in the request body (never the URL) and must match the receipt's tenant. */
-async function downloadEbmReceipt(tin: string, receipt: { id: string; fileName: string }): Promise<void> {
-  const res = await fetch('/api/v1/public/tenant-ebm-receipt', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ tin, id: receipt.id }) });
+interface EbmReceipt { id: string; period: string | null; fileName: string; mimeType: string }
+
+/** Fetches one EBM receipt. The TIN goes in the request body (never the URL) and must match the receipt's tenant. */
+async function fetchEbmReceipt(tin: string, receipt: EbmReceipt, view: boolean): Promise<Blob> {
+  const res = await fetch('/api/v1/public/tenant-ebm-receipt', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ tin, id: receipt.id, view }) });
   if (!res.ok) {
     const err = await res.json().then((p) => p?.error, () => null);
-    throw new ApiError(res.status, err?.code ?? 'ERROR', err?.message ?? `The download failed (${res.status}).`);
+    throw new ApiError(res.status, err?.code ?? 'ERROR', err?.message ?? `The receipt could not be opened (${res.status}).`);
   }
-  const href = URL.createObjectURL(await res.blob());
-  const a = Object.assign(document.createElement('a'), { href, download: receipt.fileName });
+  return new Blob([await res.blob()], { type: receipt.mimeType });
+}
+
+function saveBlob(blob: Blob, fileName: string): void {
+  const href = URL.createObjectURL(blob);
+  const a = Object.assign(document.createElement('a'), { href, download: fileName });
   document.body.append(a);
   a.click();
   a.remove();
   setTimeout(() => URL.revokeObjectURL(href), 60_000);
+}
+
+const isImage = (r: EbmReceipt) => r.mimeType.startsWith('image/');
+
+/** Shows one EBM receipt on screen (a photo as it is, a PDF in the browser's PDF viewer) with a download button. */
+function EbmViewer({ receipt, blob, onClose }: { receipt: EbmReceipt; blob: Blob; onClose: () => void }) {
+  const ref = useRef<HTMLDialogElement>(null);
+  const [url] = useState(() => URL.createObjectURL(blob));
+  useEffect(() => {
+    const d = ref.current;
+    if (d && !d.open) d.showModal();
+    return () => { d?.close(); URL.revokeObjectURL(url); };
+  }, [url]);
+  const title = receipt.period ? `EBM receipt · ${month(receipt.period)}` : 'EBM receipt';
+  return (
+    <dialog ref={ref} className="ax-report ax-ebm-viewer" onCancel={(e) => { e.preventDefault(); onClose(); }} aria-label={title}>
+      <div className="ax-report-head">
+        <div><p className="ax-report-kicker">{receipt.fileName}</p><h2>{title}</h2></div>
+        <button type="button" className="ax-report-close" onClick={onClose} aria-label="Close">✕</button>
+      </div>
+      <div className="ax-ebm-frame">
+        {isImage(receipt)
+          ? <img src={url} alt={title} />
+          : (
+            <object data={url} type="application/pdf" aria-label={title}>
+              <div className="ax-ebm-fallback"><p>This phone cannot show the PDF here. Download it to open it.</p></div>
+            </object>
+          )}
+      </div>
+      <div className="ax-guide-foot"><button type="button" className="ax-cta" onClick={() => saveBlob(blob, receipt.fileName)}>Download {isImage(receipt) ? 'image' : 'PDF'}</button></div>
+    </dialog>
+  );
 }
 
 /** Who a tenant can call about their statement. */
@@ -449,9 +487,13 @@ function BalanceReport({ results, tin, onClose }: { results: BalanceResult[]; ti
   const ref = useRef<HTMLDialogElement>(null);
   const [fetching, setFetching] = useState('');
   const [downloadError, setDownloadError] = useState('');
-  const fetchReceipt = async (receipt: { id: string; fileName: string }) => {
-    setFetching(receipt.id); setDownloadError('');
-    try { await downloadEbmReceipt(tin, receipt); } catch (err) { setDownloadError(errorMessage(err)); }
+  const [viewing, setViewing] = useState<{ receipt: EbmReceipt; blob: Blob } | null>(null);
+  const openReceipt = async (receipt: EbmReceipt, view: boolean) => {
+    setFetching(`${receipt.id}:${view}`); setDownloadError('');
+    try {
+      const blob = await fetchEbmReceipt(tin, receipt, view);
+      if (view) setViewing({ receipt, blob }); else saveBlob(blob, receipt.fileName);
+    } catch (err) { setDownloadError(errorMessage(err)); }
     setFetching('');
   };
   useEffect(() => {
@@ -510,13 +552,17 @@ function BalanceReport({ results, tin, onClose }: { results: BalanceResult[]; ti
             <ul className="ax-report-rooms ax-ebm">
               {r.ebmReceipts.map((e) => (
                 <li key={e.id}>
-                  <b>{e.period ? month(e.period) : 'EBM receipt'}</b><span className="ax-ebm-file">{e.fileName}</span>
-                  <button type="button" className="ax-ebm-get" onClick={() => fetchReceipt(e)} disabled={fetching === e.id} aria-busy={fetching === e.id}>{fetching === e.id ? <Spinner /> : 'Download PDF'}</button>
+                  <b>{e.period ? month(e.period) : 'EBM receipt'}</b><span className="ax-ebm-file">{isImage(e) ? 'Image' : 'PDF'} · {e.fileName}</span>
+                  <span className="ax-ebm-actions">
+                    <button type="button" className="ax-ebm-get" onClick={() => openReceipt(e, true)} disabled={!!fetching} aria-busy={fetching === `${e.id}:true`}>{fetching === `${e.id}:true` ? <Spinner /> : 'View'}</button>
+                    <button type="button" className="ax-ebm-get" onClick={() => openReceipt(e, false)} disabled={!!fetching} aria-busy={fetching === `${e.id}:false`}>{fetching === `${e.id}:false` ? <Spinner /> : 'Download'}</button>
+                  </span>
                 </li>
               ))}
             </ul>
           ) : <p className="ax-sub">No EBM receipt has been added yet. Ask the office if you need one.</p>}
           {downloadError && <p className="ax-sub" role="alert" style={{ color: '#b3261e' }}>{downloadError}</p>}
+          {viewing && <EbmViewer receipt={viewing.receipt} blob={viewing.blob} onClose={() => setViewing(null)} />}
         </div>
       ))}
       <div className="ax-report-contacts">

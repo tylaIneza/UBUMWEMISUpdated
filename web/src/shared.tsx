@@ -192,7 +192,7 @@ export function EbmReceiptsPanel({ tenantId, today }: { tenantId: string; today:
     .sort((a: any, b: any) => String(b.period ?? '').localeCompare(String(a.period ?? '')) || String(b.createdAt).localeCompare(String(a.createdAt)));
   return (
     <div className="stack">
-      <p className="muted">Upload the EBM receipt (PDF) for each month. The tenant sees these on the sign-in page after entering their TIN number, and can download them.</p>
+      <p className="muted">Upload the EBM receipt (PDF or photo) for each month. The tenant sees these on the sign-in page after entering their TIN number, and can view and download them.</p>
       {can('document.upload') && (
         <div className="row no-print" style={{ alignItems: 'flex-end' }}>
           <div className="field">
@@ -200,8 +200,8 @@ export function EbmReceiptsPanel({ tenantId, today }: { tenantId: string; today:
             <input id="ebm-month" type="month" className="input" value={period} max={today.slice(0, 7)} onChange={(e) => setPeriod(e.target.value)} />
           </div>
           <div className="field">
-            <span className="label">EBM receipt (PDF — max 10 MB)</span>
-            <input ref={input} type="file" className="input" accept=".pdf,application/pdf" aria-label="Choose the EBM receipt PDF" disabled={!period || upload.isPending}
+            <span className="label">EBM receipt (PDF, JPG, PNG or WEBP — max 10 MB)</span>
+            <input ref={input} type="file" className="input" accept=".pdf,.jpg,.jpeg,.png,.webp,application/pdf,image/jpeg,image/png,image/webp" aria-label="Choose the EBM receipt file" disabled={!period || upload.isPending}
               onChange={async (e) => {
                 const file = e.target.files?.[0];
                 if (!file) return;
@@ -214,7 +214,7 @@ export function EbmReceiptsPanel({ tenantId, today }: { tenantId: string; today:
         </div>
       )}
       <ErrorBox error={error ?? q.error} />
-      <Table rows={q.data ? rows : undefined} empty={<Empty title="No EBM receipts yet">Choose a month and upload its EBM receipt PDF.</Empty>} columns={[
+      <Table rows={q.data ? rows : undefined} empty={<Empty title="No EBM receipts yet">Choose a month and upload its EBM receipt (PDF or photo).</Empty>} columns={[
         { header: 'Month', cell: (d: any) => <strong>{d.period ? month(d.period) : '—'}</strong> },
         { header: 'File', cell: (d: any) => can('document.view') ? <a href={api.url(`/documents/${d.id}/download`)}>{d.fileName}</a> : d.fileName },
         { header: 'Size', cell: (d: any) => fileSize(d.sizeBytes), hideSm: true },

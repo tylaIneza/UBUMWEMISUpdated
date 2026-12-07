@@ -53,13 +53,13 @@ const ebmDownloadLimiter = rateLimit({
 
 /** The TIN travels in the body (never in the URL), and must match the tenant the receipt belongs to. */
 coreRouter.post('/public/tenant-ebm-receipt', ebmDownloadLimiter, async (req, res) => {
-  const body = z.object({ tin: z.string().trim().max(40), id: z.string().uuid() }).parse(req.body);
+  const body = z.object({ tin: z.string().trim().max(40), id: z.string().uuid(), view: z.boolean().optional() }).parse(req.body);
   const { doc, stream, size } = await openEbmReceiptByTin(normalizeTin(body.tin), body.id, clientInfo(req));
-  res.setHeader('Content-Type', 'application/pdf');
+  res.setHeader('Content-Type', doc.mimeType);
   res.setHeader('Content-Length', String(size));
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('Cache-Control', 'private, no-store');
-  res.setHeader('Content-Disposition', `attachment; filename="${doc.fileName.replace(/[^\w.\- ()]/g, '_')}"`);
+  res.setHeader('Content-Disposition', `${body.view ? 'inline' : 'attachment'}; filename="${doc.fileName.replace(/[^\w.\- ()]/g, '_')}"`);
   stream.pipe(res);
 });
 

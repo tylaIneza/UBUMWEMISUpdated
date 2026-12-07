@@ -20,6 +20,9 @@ const ENTITY_ACCESS: Record<string, PermissionKey> = {
 
 export const DOCUMENT_CATEGORIES = ['ID_DOCUMENT', 'PHOTO', 'CONTRACT', 'PAYMENT_EVIDENCE', 'RECEIPT', 'EBM_RECEIPT', 'MAINTENANCE', 'OTHER'] as const;
 
+/** File types an EBM receipt can be: what a tenant's browser can show on the sign-in page. */
+export const EBM_TYPES = ['application/pdf', 'image/jpeg', 'image/png', 'image/webp'];
+
 /** Allowed types, each verified against the file's actual leading bytes (not just its name). */
 const TYPES: Array<{ mime: string; exts: string[]; test: (b: Buffer) => boolean }> = [
   { mime: 'application/pdf', exts: ['.pdf'], test: (b) => b.subarray(0, 5).toString('latin1') === '%PDF-' },
@@ -66,10 +69,10 @@ export async function uploadDocument(actor: Actor, input: { entityType: string; 
   await assertEntity(actor.orgId, input.entityType, input.entityId);
   if (!input.buffer.length) throw badRequest('The file is empty.', 'FILE_EMPTY');
   const mimeType = detectFileType(input.fileName, input.buffer);
-  // An EBM receipt belongs to a tenant and one rent month, and is a PDF (tenants download it from the sign-in page).
+  // An EBM receipt belongs to a tenant and one rent month, and is a PDF or a photo (tenants view it on the sign-in page).
   const ebm = input.category === 'EBM_RECEIPT';
   if (ebm && input.entityType !== 'Tenant') throw badRequest('An EBM receipt is attached to a tenant.', 'EBM_TENANT_ONLY');
-  if (ebm && mimeType !== 'application/pdf') throw badRequest('An EBM receipt must be a PDF file.', 'FILE_TYPE');
+  if (ebm && !EBM_TYPES.includes(mimeType)) throw badRequest('An EBM receipt must be a PDF or a photo (JPG, PNG or WEBP).', 'FILE_TYPE');
   if (ebm && !input.period) throw badRequest('Choose the month this EBM receipt is for.', 'PERIOD_REQUIRED');
   const period = ebm && input.period ? startOfMonth(input.period) : null;
   // The stored name is random: the client-supplied name is kept only as metadata and never used as a path.

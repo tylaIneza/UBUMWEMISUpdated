@@ -219,6 +219,14 @@
 /* EBM receipts in the tenant statement. */
 .ax-ebm li { align-items: center; }
 .ax-ebm .ax-ebm-file { overflow-wrap: anywhere; }
-.ax-ebm .ax-ebm-get { margin-left: auto; min-width: 128px; min-height: 36px; padding: 6px 14px; border-radius: 10px; border: 1px solid var(--blue); background: #eef3ff; color: var(--blue-2); font-weight: 700; font-size: 13px; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; }
+.ax-ebm .ax-ebm-actions { margin-left: auto; display: inline-flex; gap: 8px; }
+.ax-ebm .ax-ebm-get { min-width: 96px; min-height: 36px; padding: 6px 14px; border-radius: 10px; border: 1px solid var(--blue); background: #eef3ff; color: var(--blue-2); font-weight: 700; font-size: 13px; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; }
 .ax-ebm .ax-ebm-get:hover:not(:disabled) { background: var(--blue); color: #fff; }
 .ax-ebm .ax-ebm-get:disabled { opacity: .7; cursor: progress; }
+/* EBM receipt viewer: a photo or the PDF, full width. */
+.ax-ebm-viewer { width: min(920px, 96vw); }
+.ax-ebm-frame { padding: 12px 26px; background: #f3f6fb; }
+.ax-ebm-frame img { display: block; max-width: 100%; max-height: 72vh; margin: 0 auto; border-radius: 8px; box-shadow: 0 2px 10px rgba(16, 32, 64, .15); }
+.ax-ebm-frame object { display: block; width: 100%; height: 72vh; border: 0; border-radius: 8px; background: #fff; }
+.ax-ebm-fallback { display: grid; place-items: center; height: 100%; padding: 24px; text-align: center; color: var(--ink-2); }
+@media (max-width: 560px) { .ax-ebm-frame { padding: 10px; } .ax-ebm .ax-ebm-actions { margin-left: 0; width: 100%; } .ax-ebm .ax-ebm-get { flex: 1; } }

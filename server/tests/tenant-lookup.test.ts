@@ -61,12 +61,13 @@ describe('EBM receipts (uploaded per month, downloaded with the TIN)', () => {
     };
     expect((await upload('2026-11', 'ebm-nov.pdf', pdf)).status).toBe(201);
     expect((await upload('2026-12', 'ebm-dec.pdf', pdf)).status).toBe(201);
-    // A month is required, and only a PDF is accepted.
+    // A month is required, and only a PDF or a photo is accepted.
     expect((await upload(null, 'ebm.pdf', pdf)).body.error.code).toBe('PERIOD_REQUIRED');
-    expect((await upload('2026-12', 'ebm.png', Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))).body.error.code).toBe('FILE_TYPE');
+    expect((await upload('2026-12', 'ebm.docx', Buffer.from('PK\x03\x04 not an ebm'))).body.error.code).toBe('FILE_TYPE');
+    expect((await upload('2026-10', 'ebm-oct.png', Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0]))).status).toBe(201);
 
     const [r] = await lookupByTin(tin, { ip: '127.0.0.1' });
-    expect(r!.ebmReceipts.map((e) => [e.period, e.fileName])).toEqual([['2026-12-01', 'ebm-dec.pdf'], ['2026-11-01', 'ebm-nov.pdf']]);
+    expect(r!.ebmReceipts.map((e) => [e.period, e.fileName, e.mimeType])).toEqual([['2026-12-01', 'ebm-dec.pdf', 'application/pdf'], ['2026-11-01', 'ebm-nov.pdf', 'application/pdf'], ['2026-10-01', 'ebm-oct.png', 'image/png']]);
 
     const ok = await request(app).post('/api/v1/public/tenant-ebm-receipt').send({ tin, id: r!.ebmReceipts[0]!.id }).buffer(true);
     expect(ok.status).toBe(200);

@@ -42,7 +42,7 @@ export async function lookupByTin(rawTin: string, client: ClientInfo) {
       prisma.document.findMany({
         where: { orgId: tenant.orgId, entityType: 'Tenant', entityId: tenant.id, category: 'EBM_RECEIPT', archivedAt: null },
         orderBy: [{ period: 'desc' }, { createdAt: 'desc' }],
-        select: { id: true, period: true, fileName: true },
+        select: { id: true, period: true, fileName: true, mimeType: true },
       }),
     ]);
     await audit(prisma, null, {
@@ -58,7 +58,7 @@ export async function lookupByTin(rawTin: string, client: ClientInfo) {
         amountDue: c.amountDue, amountPaid: c.amountPaid, balance: c.balance, overdue: c.overdueFrom < today,
       })),
       outstanding: open.reduce((a, c) => a.plus(c.balance), new Decimal(0)),
-      ebmReceipts: receipts.map((r) => ({ id: r.id, period: r.period ? isoDate(r.period) : null, fileName: r.fileName })),
+      ebmReceipts: receipts.map((r) => ({ id: r.id, period: r.period ? isoDate(r.period) : null, fileName: r.fileName, mimeType: r.mimeType })),
       lastPayment: last && { date: last.paidAt, amount: last.amount, room: last.room.number, building: last.building.name, method: last.method.name },
     };
   }));
