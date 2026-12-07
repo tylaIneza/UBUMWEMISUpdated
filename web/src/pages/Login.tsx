@@ -407,7 +407,13 @@ function saveBlob(blob: Blob, fileName: string): void {
   setTimeout(() => URL.revokeObjectURL(href), 60_000);
 }
 
-const isImage = (r: EbmReceipt) => r.mimeType.startsWith('image/');
+/** File type from the file name, for a server that does not send it. */
+function guessType(fileName: string): string {
+  const ext = fileName.toLowerCase().split('.').pop();
+  return ext === 'jpg' || ext === 'jpeg' ? 'image/jpeg' : ext === 'png' ? 'image/png' : ext === 'webp' ? 'image/webp' : 'application/pdf';
+}
+
+const isImage = (r: EbmReceipt) => (r.mimeType ?? '').startsWith('image/');
 
 /** Shows one EBM receipt on screen (a photo as it is, a PDF in the browser's PDF viewer) with a download button. */
 function EbmViewer({ receipt, blob, onClose }: { receipt: EbmReceipt; blob: Blob; onClose: () => void }) {
@@ -463,7 +469,7 @@ function BalanceCheck() {
     try {
       // Fill in any list the server left out (e.g. an older server without EBM receipts), so the statement always shows.
       const { results: found } = await api.post<{ results: BalanceResult[] }>('/public/tenant-balance', { tin: digits });
-      setResults(found.map((r) => ({ ...r, rooms: r.rooms ?? [], unpaid: r.unpaid ?? [], ebmReceipts: r.ebmReceipts ?? [], lastPayment: r.lastPayment ?? null })));
+      setResults(found.map((r) => ({ ...r, rooms: r.rooms ?? [], unpaid: r.unpaid ?? [], ebmReceipts: (r.ebmReceipts ?? []).map((e) => ({ ...e, mimeType: e.mimeType || guessType(e.fileName) })), lastPayment: r.lastPayment ?? null })));
       setCheckedTin(digits);
     }
     catch (err) { setError(errorMessage(err)); }
