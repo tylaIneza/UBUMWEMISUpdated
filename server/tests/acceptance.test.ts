@@ -151,14 +151,10 @@ describe('acceptance scenario', () => {
     const f = sumOf(floorReport, 'By room');
     const b = sumOf(buildingReport, 'By room');
     const all = sumOf(allReport, 'Financial summary by building');
-    // The room changed tenant during the month: the outgoing tenant's month (paid) plus the incoming
-    // tenant's share of the month by days (unpaid) — never two full months for one room.
-    const incoming = ok(await manager.get(`/rent/charges?contractId=${secondContractId}`), 200).items[0];
-    const days = new Date(today().getTime()).getUTCDate();
-    const daysInMonth = endOfThisMonth().getUTCDate();
-    expect(num(incoming.amountDue)).toBe(Math.round((150000 * (daysInMonth - days)) / daysInMonth));
-    expect(num(incoming.amountDue)).toBeLessThan(150000);
-    const due = num(incoming.amountDue);
+    // The room changed tenant: the outgoing tenant's month is paid; the incoming tenant starts tomorrow,
+    // so their first rent month (counted from their start date) is not owed yet.
+    expect(ok(await manager.get(`/rent/charges?contractId=${secondContractId}`), 200).items).toEqual([]);
+    const due = 0;
     // Only this room has activity, so room, floor, building and all-building levels must show the same money.
     for (const level of [r, f, b, all]) expect([num(level.expected), num(level.collected), num(level.outstanding), num(level.cashReceived)]).toEqual([150000 + due, 150000, due, 210000]);
     const floorRows = buildingReport.tables.find((t: any) => t.title === 'By floor').rows;

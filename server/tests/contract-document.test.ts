@@ -55,7 +55,7 @@ describe('lease contract document', () => {
     const doc = await contractDocument(w.actors.MANAGEMENT, contractId, 'docx');
     expect(doc.buffer.subarray(0, 2).toString()).toBe('PK');
     const text = docxText(doc.buffer);
-    for (const expected of ['Diane Boutique Ltd', 'MUKAMANA Diane', 'Nyarugenge', 'Kimisagara', 'Kamuhoza', 'Akabeza', '0788337758', '123456789', 'diane@example.rw', 'itariki ya 5  ya buri kwezi', 'igihe cy’amezi atandatu (6)', 'yitwa "Ukodesha" (Lessee)']) {
+    for (const expected of ['Diane Boutique Ltd', 'MUKAMANA Diane', 'Nyarugenge', 'Kimisagara', 'Kamuhoza', 'Akabeza', '0788337758', '123456789', 'diane@example.rw', 'itariki ya 1  ya buri kwezi', 'igihe cy’amezi atandatu (6)', 'yitwa "Ukodesha" (Lessee)']) {
       expect(text, expected).toContain(expected);
     }
     const room = await prisma.room.findFirstOrThrow({ where: { contracts: { some: { id: contractId } } } });

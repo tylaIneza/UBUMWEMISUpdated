@@ -104,14 +104,12 @@ describe('expiry and renewal', () => {
     expect([renewed.status, isoDate(renewed.startDate), renewed.renewedFromId, renewed.tenantId]).toEqual(['ACTIVE', isoDate(today()), old.id, tenant.id]);
     expect(await prisma.contract.count({ where: { roomId: room.id, status: { in: ['ACTIVE', 'EXPIRING', 'EXPIRED'] } } })).toBe(1);
     expect((await prisma.room.findUniqueOrThrow({ where: { id: room.id } })).status).toBe('OCCUPIED');
-    // Old charges keep the old rent; the new contract bills the new rent.
-    // (The month in which the contract changes over is split between the two by days.)
+    // Old charges keep the old rent; the new contract bills the new rent from its own start day.
+    // (The old contract's last cycle, cut short by its end date, is billed by days.)
     const oldCharges = await charges(old.id);
     expect(num(oldCharges[0]!.amountDue)).toBe(room.rent);
     expect(oldCharges.every((c) => num(c.amountDue) <= room.rent)).toBe(true);
-    const dim = endOfMonth(today()).getUTCDate();
-    const share = dim - today().getUTCDate() + 1;
-    expect((await charges(renewed.id)).map((c) => num(c.amountDue))).toEqual([Math.round(((room.rent + 10000) * share) / dim)]);
+    expect((await charges(renewed.id)).map((c) => num(c.amountDue))).toEqual([room.rent + 10000]);
     // The deposit follows the tenancy.
     expect([num(await depositHeld(prisma, old.id)), num(await depositHeld(prisma, renewed.id))]).toEqual([0, 50000]);
     expect((await failure(renewContract(w.actors.MANAGEMENT, old.id, { endDate: addMonths(today(), 12) }))).code).toBe('NOT_ACTIVE');
@@ -168,13 +166,12 @@ describe('correcting the start date (rent counted from the day the tenant starts
 
     const after = await prisma.contract.findUniqueOrThrow({ where: { id: contract.id } });
     expect([isoDate(after.startDate), isoDate(after.endDate)]).toEqual([isoDate(start), isoDate(end)]);
-    // Only this month is billed now, prorated from the 15th; the money paid for the two earlier months is credit.
-    const daysInMonth = endOfThisMonth().getUTCDate();
-    const prorated = Math.round((room.rent * (daysInMonth - 14)) / daysInMonth);
+    // Rent now runs from the 15th: the cycle starting on the 15th is billed in full once that day comes;
+    // the money paid for the two earlier months is credit.
+    const started = today() >= start;
     const live = await charges(contract.id);
-    expect(live.map((c) => [isoDate(c.period), num(c.amountDue), c.status])).toEqual([[isoDate(thisMonth()), prorated, 'PAID']]);
-    expect(isoDate(live[0]!.dueDate)).toBe(isoDate(start));
-    expect(num(await contractCredit(prisma, contract.id))).toBe(room.rent * 3 - prorated);
+    expect(live.map((c) => [isoDate(c.period), num(c.amountDue), c.status, isoDate(c.dueDate)])).toEqual(started ? [[isoDate(thisMonth()), room.rent, 'PAID', isoDate(start)]] : []);
+    expect(num(await contractCredit(prisma, contract.id))).toBe(room.rent * (started ? 2 : 3));
     expect(await prisma.auditLog.count({ where: { action: 'CONTRACT_DATES_CORRECTED', entityId: contract.id } })).toBe(1);
     expect((await reconcile(w.orgId, monthsAgo(6), endOfThisMonth())).filter((c) => !c.ok)).toEqual([]);
   });

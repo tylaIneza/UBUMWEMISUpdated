@@ -310,7 +310,7 @@ export function Onboarding({ existing }: { existing?: boolean }) {
   const [buildingId, setBuildingId] = useState('');
   const [floorId, setFloorId] = useState('');
   const [roomId, setRoomId] = useState(params.get('roomId') ?? '');
-  const [terms, setTerms] = useState<Record<string, any>>({ startDate: '', endDate: '', paymentDueDay: '', graceDays: '', specialTerms: '', customRent: false, monthlyRent: '', rentOverrideReason: '', paidNow: '', methodId: '', reference: '', length: '', remainder: 'credit' });
+  const [terms, setTerms] = useState<Record<string, any>>({ startDate: '', endDate: '', graceDays: '', specialTerms: '', customRent: false, monthlyRent: '', rentOverrideReason: '', paidNow: '', methodId: '', reference: '', length: '', remainder: 'credit' });
   const [deposit, setDeposit] = useState<Record<string, any>>({ depositAmount: '', payNow: false, paidAmount: '', methodId: '', reference: '' });
   const [files, setFiles] = useState<Array<{ file: File; category: string }>>([]);
 
@@ -347,7 +347,7 @@ export function Onboarding({ existing }: { existing?: boolean }) {
     if (room) setDeposit((d) => ({ ...d, depositAmount: d.depositAmount === '' ? String(Number(room.depositRequired)) : d.depositAmount }));
   }, [room]);
   useEffect(() => {
-    if (meta.data) setTerms((t) => ({ ...t, paymentDueDay: t.paymentDueDay || meta.data.organization.defaultDueDay, graceDays: t.graceDays === '' ? meta.data.organization.defaultGraceDays : t.graceDays, endDate: t.endDate || defaultEnd(today) }));
+    if (meta.data) setTerms((t) => ({ ...t, graceDays: t.graceDays === '' ? meta.data.organization.defaultGraceDays : t.graceDays, endDate: t.endDate || defaultEnd(today) }));
   }, [meta.data]);
 
   const depositPaid = deposit.payNow ? Number(String(deposit.paidAmount).replace(/,/g, '')) || 0 : 0;
@@ -409,7 +409,7 @@ export function Onboarding({ existing }: { existing?: boolean }) {
         setTenantId(id); // if a later step fails, a retry reuses this tenant instead of creating a duplicate
       }
       const contract = await api.post('/contracts', {
-        tenantId: id, roomId, startDate: terms.startDate, endDate, paymentDueDay: terms.paymentDueDay || undefined, graceDays: terms.graceDays === '' ? undefined : terms.graceDays,
+        tenantId: id, roomId, startDate: terms.startDate, endDate, graceDays: terms.graceDays === '' ? undefined : terms.graceDays,
         specialTerms: terms.specialTerms, depositAmount: deposit.depositAmount === '' ? undefined : deposit.depositAmount, activate: true,
         ...(terms.customRent ? { monthlyRent: terms.monthlyRent, rentOverrideReason: terms.rentOverrideReason } : {}),
       });
@@ -618,7 +618,7 @@ export function Onboarding({ existing }: { existing?: boolean }) {
               )}
 
               <div className="form-grid">
-                {input(terms, setTerms, 'paymentDueDay', 'Rent due on day of month', 'number', { hint: '1–31' })}{input(terms, setTerms, 'graceDays', 'Grace period (days)', 'number', { hint: 'Days after the due date before rent counts as overdue.' })}
+                {input(terms, setTerms, 'graceDays', 'Grace period (days)', 'number', { hint: 'Days after the due date before rent counts as overdue.' })}
                 <Field label="Special terms" full>{(fid) => <textarea id={fid} className="input" value={terms.specialTerms} onChange={(e) => setTerms({ ...terms, specialTerms: e.target.value })} />}</Field>
               </div>
             </div>
@@ -652,7 +652,7 @@ export function Onboarding({ existing }: { existing?: boolean }) {
               <DL items={[
                 ['Tenant', <strong>{tenantName}</strong>], ['Room', room ? `${room.number} — ${room.floor.name}, ${room.building.name}` : '—'],
                 ['Monthly rent', <strong>{money(rent)}</strong>], ...(terms.customRent ? [['Rent differs from room rent', `${money(room?.monthlyRent)} → ${money(rent)} (${terms.rentOverrideReason})`] as [string, string]] : []),
-                ['Contract period', `${date(terms.startDate)} – ${date(endDate)}`], ['Rent paid now', paidNow > 0 ? `${money(paidNow)} by ${paidMethod?.name ?? '—'}${terms.reference ? ` (ref. ${terms.reference})` : ''} — covers ${fullMonths} full month${fullMonths === 1 ? '' : 's'}${leftOver > 0 ? ` + ${money(leftOver)}` : ''}` : 'Nothing — record payments after creating the contract'], ['Rent due', `Day ${terms.paymentDueDay} of each month, ${terms.graceDays} day(s) grace`],
+                ['Contract period', `${date(terms.startDate)} – ${date(endDate)}`], ['Rent paid now', paidNow > 0 ? `${money(paidNow)} by ${paidMethod?.name ?? '—'}${terms.reference ? ` (ref. ${terms.reference})` : ''} — covers ${fullMonths} full month${fullMonths === 1 ? '' : 's'}${leftOver > 0 ? ` + ${money(leftOver)}` : ''}` : 'Nothing — record payments after creating the contract'], ['Rent due', `Every month on day ${terms.startDate ? Number(terms.startDate.slice(8, 10)) : '—'} (the start day), ${terms.graceDays} day(s) grace`],
                 ['Security deposit required', money(deposit.depositAmount || 0)],
                 ...(Number(deposit.depositAmount) > 0 ? [['Deposit paid now', depositPaid <= 0 ? 'Nothing yet' : depositLeft > 0 ? <><strong>{money(depositPaid)}</strong> — partial, {money(depositLeft)} still to pay</> : <><strong>{money(depositPaid)}</strong> — paid in full</>] as [string, any]] : []),
                 ['Rent paid', 'None recorded here. Record the first rent payment (full or partial) after creating the contract.'], ['Documents', files.length ? files.map((f) => f.file.name).join(', ') : 'None'],

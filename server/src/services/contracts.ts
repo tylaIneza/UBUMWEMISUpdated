@@ -6,7 +6,7 @@ import { addDays, businessDate, daysBetween, endOfMonth, isoDate, periodLabel, s
 import type { Money } from '../lib/money.js';
 import { formatMoney, money, sum, ZERO } from '../lib/money.js';
 import { audit, diff } from './audit.js';
-import { applyCredit, dueDatesFor, generateChargesForContract, rentForPeriod, voidCharge } from './charges.js';
+import { applyCredit, cycleEnd, dueDatesFor, generateChargesForContract, isBillablePeriod, rentForPeriod, voidCharge } from './charges.js';
 import { assertPeriodOpen } from './periods.js';
 import { depositHeld } from './deposits.js';
 import { getOrg } from './org.js';
@@ -113,7 +113,7 @@ export async function createContractTx(tx: Tx, actor: Actor, input: ContractInpu
         startDate: input.startDate, endDate: input.endDate, leaseStart: withLease ? input.startDate : null, monthlyRent, roomRentAtSigning: roomRent,
         rentOverrideReason: overridden ? input.rentOverrideReason!.trim() : null,
         depositAmount: input.depositAmount ?? money(room.depositRequired),
-        paymentDueDay: input.paymentDueDay ?? org.defaultDueDay, graceDays: input.graceDays ?? org.defaultGraceDays,
+        paymentDueDay: input.startDate.getUTCDate(), graceDays: input.graceDays ?? org.defaultGraceDays,
         specialTerms: input.specialTerms ?? null, status: input.activate ? 'ACTIVE' : 'DRAFT',
         activatedAt: input.activate ? new Date() : null, createdById: actor.userId, billingStart: input.billingStart ?? null,
       },
@@ -171,7 +171,7 @@ export async function updateContract(
     }
     const contract = await tx.contract.update({
       where: { id },
-      data: { paymentDueDay: input.paymentDueDay, graceDays: input.graceDays, specialTerms: input.specialTerms, startDate: input.startDate, endDate: input.endDate, depositAmount: input.depositAmount },
+      data: { paymentDueDay: input.startDate?.getUTCDate(), graceDays: input.graceDays, specialTerms: input.specialTerms, startDate: input.startDate, endDate: input.endDate, depositAmount: input.depositAmount },
     });
     const d = diff(before, contract);
     if (d) await audit(tx, actor, { action: 'CONTRACT_UPDATED', entityType: 'Contract', entityId: id, summary: `Contract ${contract.contractNumber} terms updated (applies to future charges only)`, oldValue: d.old, newValue: d.new });
@@ -204,7 +204,7 @@ export async function changeContractRent(actor: Actor, id: string, input: { amou
     if (input.effectiveFrom.getTime() !== startOfMonth(input.effectiveFrom).getTime()) throw badRequest('A rent change must take effect on the first day of a month.', 'INVALID_DATE');
     const lastCharge = await tx.rentCharge.findFirst({ where: { contractId: id, status: { not: 'VOID' } }, orderBy: { period: 'desc' } });
     if (lastCharge && input.effectiveFrom <= lastCharge.period) {
-      throw badRequest(`Rent has already been billed up to ${isoDate(endOfMonth(lastCharge.period))}. The change can take effect from ${isoDate(addDays(endOfMonth(lastCharge.period), 1))} at the earliest; use a rent adjustment to correct an existing month.`, 'RETROACTIVE_RENT');
+      throw badRequest(`Rent has already been billed up to ${isoDate(cycleEnd(contract, lastCharge.period))}. The change can take effect from ${isoDate(addDays(endOfMonth(lastCharge.period), 1))} at the earliest; use a rent adjustment to correct an existing month.`, 'RETROACTIVE_RENT');
     }
     if (input.effectiveFrom < startOfMonth(today)) throw badRequest('Rent cannot be changed retroactively.', 'RETROACTIVE_RENT');
     if (input.effectiveFrom > contract.endDate) throw badRequest('The effective date is after the contract end date.', 'INVALID_DATE');
@@ -270,18 +270,16 @@ export async function correctContractDates(actor: Actor, id: string, input: { st
     const contract = await tx.contract.update({
       where: { id },
       data: {
-        startDate: input.startDate, endDate: input.endDate,
+        startDate: input.startDate, endDate: input.endDate, paymentDueDay: input.startDate.getUTCDate(),
         // A contract given at move-in moves with the move-in day; one given later keeps its own start.
         leaseStart: before.leaseStart && before.leaseStart.getTime() === before.startDate.getTime() ? input.startDate : before.leaseStart,
         status: input.endDate < today ? 'EXPIRED' : input.endDate <= addDays(today, org.expiringSoonDays) ? 'EXPIRING' : 'ACTIVE' },
     });
-    // Re-bill every month that is no longer in the period, or whose rent or due date is different now.
-    const first = startOfMonth(input.startDate);
-    const last = startOfMonth(input.endDate);
+    // Re-bill every rent cycle that is no longer in the period, or whose rent or due date is different now.
     const charges = await tx.rentCharge.findMany({ where: { contractId: id, status: { not: 'VOID' } }, orderBy: { period: 'asc' } });
     const stale = [];
     for (const charge of charges) {
-      if (charge.period < first || charge.period > last) { stale.push(charge); continue; }
+      if (!isBillablePeriod(contract, charge.period)) { stale.push(charge); continue; }
       const { due } = await rentForPeriod(tx, contract, charge.period);
       if (!due.equals(money(charge.amountDue)) || dueDatesFor(contract, charge.period).dueDate.getTime() !== charge.dueDate.getTime()) stale.push(charge);
     }
@@ -333,10 +331,11 @@ export async function terminateContract(actor: Actor, id: string, input: Termina
     if (input.moveOutDate < contract.startDate) throw badRequest('The move-out date cannot be before the contract start date.', 'INVALID_DATES');
     if (input.moveOutDate > today) throw badRequest('The move-out date cannot be in the future. Record the termination on the day the tenant leaves.', 'INVALID_DATES');
 
-    // Bill up to the move-out month, then remove charges for months after it.
-    const moveOutMonth = startOfMonth(input.moveOutDate);
-    await generateChargesForContract(tx, { ...contract, terminatedOn: input.moveOutDate }, today);
-    const later = await tx.rentCharge.findMany({ where: { contractId: id, period: { gt: moveOutMonth }, status: { not: 'VOID' } } });
+    // Bill every rent cycle that started by the move-out date, then remove charges for cycles after it.
+    const leaving = { ...contract, terminatedOn: input.moveOutDate };
+    await generateChargesForContract(tx, leaving, today);
+    const later = (await tx.rentCharge.findMany({ where: { contractId: id, period: { gte: startOfMonth(input.moveOutDate) }, status: { not: 'VOID' } } }))
+      .filter((c) => !isBillablePeriod(leaving, c.period));
     let released = ZERO;
     for (const charge of later) released = released.plus(await voidCharge(tx, charge, 'Voided at contract termination', today));
     // Released credit first settles any arrears that remain.
@@ -421,7 +420,7 @@ export async function renewContract(actor: Actor, id: string, input: RenewalInpu
         orgId: actor.orgId, contractNumber, tenantId: old.tenantId, roomId: old.roomId, floorId: old.floorId, buildingId: old.buildingId,
         startDate, endDate: input.endDate, leaseStart: startDate, monthlyRent, roomRentAtSigning: roomRent,
         rentOverrideReason: monthlyRent.equals(roomRent) ? null : (input.rentChangeReason?.trim() ?? old.rentOverrideReason),
-        depositAmount: old.depositAmount, paymentDueDay: input.paymentDueDay ?? old.paymentDueDay, graceDays: input.graceDays ?? old.graceDays,
+        depositAmount: old.depositAmount, paymentDueDay: startDate.getUTCDate(), graceDays: input.graceDays ?? old.graceDays,
         specialTerms: input.specialTerms ?? old.specialTerms, status: 'ACTIVE', activatedAt: new Date(), renewedFromId: old.id, createdById: actor.userId,
       },
     });

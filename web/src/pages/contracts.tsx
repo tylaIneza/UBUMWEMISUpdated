@@ -133,7 +133,7 @@ export function ContractDetail() {
               <DL items={[
                 ['Contract number', c.contractNumber], ['Tenant', c.tenant.fullName], ['Building', c.building.name], ['Floor', c.floor.name], ['Room', c.room.number],
                 ['Start date', date(c.startDate)], ...(c.leaseStart && c.leaseStart !== c.startDate ? [['Contract starts', date(c.leaseStart)] as [string, string]] : []),
-                ['End date', noLease ? 'Open — no contract yet' : date(c.endDate)], ['Rent due', `Day ${c.paymentDueDay} of the month · ${c.graceDays} day(s) grace`], ['Special terms', c.specialTerms || '—'],
+                ['End date', noLease ? 'Open — no contract yet' : date(c.endDate)], ['Rent due', `Day ${Number(String(c.startDate).slice(8, 10))} of each month (the start day) · ${c.graceDays} day(s) grace`], ['Special terms', c.specialTerms || '—'],
                 ...(c.rentOverrideReason ? [['Tenant-specific rent reason', c.rentOverrideReason] as [string, string]] : []),
                 ...(c.renewedFrom ? [['Renewal of', <Link to={`/contracts/${c.renewedFrom.id}`}>{c.renewedFrom.contractNumber}</Link>] as [string, any]] : []),
                 ...(c.renewedTo ? [['Renewed as', <Link to={`/contracts/${c.renewedTo.id}`}>{c.renewedTo.contractNumber}</Link>] as [string, any]] : []),
@@ -291,10 +291,10 @@ export function ContractDetail() {
       )}
       {dialog === 'terms' && (
         <Modal title="Edit contract terms" onClose={close}>
-          <AutoForm onCancel={close} initial={{ paymentDueDay: c.paymentDueDay, graceDays: c.graceDays, specialTerms: c.specialTerms ?? '' }} fields={[
-            { name: 'paymentDueDay', label: 'Rent due on day of month', type: 'number', required: true }, { name: 'graceDays', label: 'Grace period (days)', type: 'number', required: true }, { name: 'specialTerms', label: 'Special terms', type: 'textarea' },
+          <AutoForm onCancel={close} initial={{ graceDays: c.graceDays, specialTerms: c.specialTerms ?? '' }} fields={[
+            { name: 'graceDays', label: 'Grace period (days)', type: 'number', required: true }, { name: 'specialTerms', label: 'Special terms', type: 'textarea' },
           ]} onSubmit={async (v) => { await terms.mutateAsync(v); close(); }}>
-            <p className="muted small">Due day and grace period apply to months billed from now on. Dates and rent are changed through Renew, Terminate and Change rent.</p>
+            <p className="muted small">Rent is due each month on the tenant's start day. The grace period applies to months billed from now on. Dates and rent are changed through Renew, Terminate and Change rent.</p>
           </AutoForm>
         </Modal>
       )}

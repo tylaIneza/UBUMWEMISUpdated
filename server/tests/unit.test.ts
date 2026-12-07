@@ -58,19 +58,24 @@ describe('rent charge rules', () => {
     expect(deriveStatus({ ...base, amountPaid: D(0), amountWaived: D(150000) }, date('2026-03-20'))).toBe('WAIVED');
     expect(deriveStatus({ ...base, amountPaid: D(100000), amountWaived: D(50000) }, date('2026-03-20'))).toBe('PAID');
   });
-  it('bills whole calendar months within the contract, stopping at move-out', () => {
-    const c = { startDate: date('2026-01-15'), endDate: date('2026-12-31'), terminatedOn: null, billingStart: null };
-    expect(billablePeriods(c, date('2026-03-02')).map(isoDate)).toEqual(['2026-01-01', '2026-02-01', '2026-03-01']);
-    expect(billablePeriods({ ...c, terminatedOn: date('2026-02-10') }, date('2026-06-01')).map(isoDate)).toEqual(['2026-01-01', '2026-02-01']);
+  it('bills a rent month for each cycle from the start date that has begun, stopping at move-out', () => {
+    const c = { startDate: date('2026-01-15'), endDate: date('2027-01-14'), terminatedOn: null, billingStart: null };
+    // The March cycle (15 Mar – 14 Apr) is not owed on 2 March, only from 15 March.
+    expect(billablePeriods(c, date('2026-03-02')).map(isoDate)).toEqual(['2026-01-01', '2026-02-01']);
+    expect(billablePeriods(c, date('2026-03-15')).map(isoDate)).toEqual(['2026-01-01', '2026-02-01', '2026-03-01']);
+    expect(billablePeriods({ ...c, terminatedOn: date('2026-02-10') }, date('2026-06-01')).map(isoDate)).toEqual(['2026-01-01']);
+    expect(billablePeriods({ ...c, terminatedOn: date('2026-02-15') }, date('2026-06-01')).map(isoDate)).toEqual(['2026-01-01', '2026-02-01']);
     expect(billablePeriods(c, date('2027-06-01'))).toHaveLength(12);
     expect(billablePeriods({ ...c, billingStart: date('2026-03-01') }, date('2026-04-20')).map(isoDate)).toEqual(['2026-03-01', '2026-04-01']);
     expect(billablePeriods({ ...c, startDate: date('2026-05-01') }, date('2026-03-01'))).toEqual([]);
   });
-  it('never sets the first due date before the contract starts', () => {
-    const c = { startDate: date('2026-01-15'), paymentDueDay: 5, graceDays: 5 };
+  it('makes rent due on the start day of each cycle, on the last day of a shorter month', () => {
+    const c = { startDate: date('2026-01-15'), graceDays: 5 };
     expect(isoDate(dueDatesFor(c, date('2026-01-01')).dueDate)).toBe('2026-01-15');
-    expect(isoDate(dueDatesFor(c, date('2026-02-01')).dueDate)).toBe('2026-02-05');
-    expect(isoDate(dueDatesFor(c, date('2026-02-01')).overdueFrom)).toBe('2026-02-10');
+    expect(isoDate(dueDatesFor(c, date('2026-02-01')).dueDate)).toBe('2026-02-15');
+    expect(isoDate(dueDatesFor(c, date('2026-02-01')).overdueFrom)).toBe('2026-02-20');
+    const end = { startDate: date('2026-01-31'), graceDays: 0 };
+    expect([date('2026-02-01'), date('2026-03-01')].map((p) => isoDate(dueDatesFor(end, p).dueDate))).toEqual(['2026-02-28', '2026-03-31']);
   });
 });
 

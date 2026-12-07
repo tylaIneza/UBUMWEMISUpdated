@@ -13,6 +13,7 @@
     "migrate:status": "prisma migrate status",
     "seed": "LOG_LEVEL=warn tsx --env-file-if-exists=../.env prisma/seed.ts",
     "bootstrap": "tsx --env-file-if-exists=../.env prisma/bootstrap.ts",
+    "rebill-cycles": "LOG_LEVEL=warn tsx --env-file-if-exists=../.env prisma/rebill-cycles.ts",
     "test": "vitest run"
   },
   "dependencies": {

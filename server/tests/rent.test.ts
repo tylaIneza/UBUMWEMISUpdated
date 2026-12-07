@@ -53,31 +53,38 @@ describe('monthly rent charges', () => {
   });
 });
 
-describe('partial months', () => {
-  it('bills a mid-month start and a mid-month end by days, and whole months in between', async () => {
+describe('rent months from the tenant start date', () => {
+  it('bills a full month for each cycle that has started, due on the start day', async () => {
     const r = await room(310000);
     const tenant = await makeTenant(w);
-    const start = addDays(monthsAgo(2), 9); // the 10th
-    const end = addDays(thisMonth(), 14); // the 15th of this month
-    const contract = await createContract(w.actors.MANAGEMENT, { tenantId: tenant.id, roomId: r.id, startDate: start, endDate: end, activate: true });
+    const start = addDays(monthsAgo(2), 19); // the 20th, two months ago
+    const contract = await createContract(w.actors.MANAGEMENT, { tenantId: tenant.id, roomId: r.id, startDate: start, endDate: addDays(addMonths(start, 12), 18), activate: true });
     const list = await charges(contract.id);
-    const dim = (dt: Date) => endOfMonth(dt).getUTCDate();
-    expect(list.map((c) => num(c.amountDue))).toEqual([
-      Math.round((310000 * (dim(start) - 9)) / dim(start)),
-      310000,
-      Math.round((310000 * 15) / dim(end)),
-    ]);
-    expect(list[0]!.note).toBe(`Prorated: ${dim(start) - 9} of ${dim(start)} days`);
-    expect(list[1]!.note).toBeNull();
-    // The first due date is never before the tenant moved in.
-    expect(isoDate(list[0]!.dueDate)).toBe(isoDate(start));
+    // The cycle starting on the 20th of this month is only owed once that day arrives.
+    const started = [monthsAgo(2), monthsAgo(1), thisMonth()].filter((p) => addDays(p, 19) <= today());
+    expect(list.map((c) => isoDate(c.period))).toEqual(started.map(isoDate));
+    expect(list.map((c) => isoDate(c.dueDate))).toEqual(started.map((p) => isoDate(addDays(p, 19))));
+    expect(list.every((c) => num(c.amountDue) === 310000 && c.note === null)).toBe(true);
+    expect(contract.paymentDueDay).toBe(20);
   });
 
-  it('bills full months when proration is switched off in settings', async () => {
+  it('prorates by days only a last cycle cut short by the contract end', async () => {
+    const r = await room(300000);
+    const tenant = await makeTenant(w);
+    const start = addDays(monthsAgo(2), 9); // the 10th
+    const end = addDays(monthsAgo(1), 14); // the 15th of last month: 6 days into the second cycle
+    const contract = await createContract(w.actors.MANAGEMENT, { tenantId: tenant.id, roomId: r.id, startDate: start, endDate: end, activate: true });
+    const list = await charges(contract.id);
+    const cycleDays = endOfMonth(monthsAgo(1)).getUTCDate();
+    expect(list.map((c) => num(c.amountDue))).toEqual([300000, Math.round((300000 * 6) / cycleDays)]);
+    expect(list[1]!.note).toBe(`Prorated: 6 of ${cycleDays} days`);
+  });
+
+  it('bills the full cycle when proration is switched off in settings', async () => {
     await prisma.organization.update({ where: { id: w.orgId }, data: { proratePartialMonths: false } });
     const r = await room(310000);
     const tenant = await makeTenant(w);
-    const contract = await createContract(w.actors.MANAGEMENT, { tenantId: tenant.id, roomId: r.id, startDate: addDays(monthsAgo(1), 19), endDate: addDays(thisMonth(), 14), activate: true });
+    const contract = await createContract(w.actors.MANAGEMENT, { tenantId: tenant.id, roomId: r.id, startDate: addDays(monthsAgo(2), 9), endDate: addDays(monthsAgo(1), 14), activate: true });
     expect((await charges(contract.id)).map((c) => num(c.amountDue))).toEqual([310000, 310000]);
     await prisma.organization.update({ where: { id: w.orgId }, data: { proratePartialMonths: true } });
   });

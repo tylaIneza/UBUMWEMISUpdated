@@ -188,15 +188,15 @@ export function Settings() {
           <div className="card-body">
             <AutoForm key={s.organization.updatedAt} submitLabel="Save rules" initial={{ ...Object.fromEntries(['defaultDueDay', 'defaultGraceDays', 'expiringSoonDays', 'dueSoonDays', 'receiptPrefix', 'invoicePrefix', 'contractPrefix'].map((k) => [k, s.organization[k]])), proratePartialMonths: s.organization.proratePartialMonths, requirePaymentVerification: s.organization.requirePaymentVerification, notifyInApp: s.organization.notifyInApp }}
               fields={[
-                { name: 'defaultDueDay', label: 'Default rent due day', type: 'number', required: true, hint: 'Day of the month; used for new contracts.' }, { name: 'defaultGraceDays', label: 'Default grace period (days)', type: 'number', required: true },
+                { name: 'defaultGraceDays', label: 'Default grace period (days)', type: 'number', required: true },
                 { name: 'expiringSoonDays', label: 'Flag contracts as expiring (days before end)', type: 'number', required: true }, { name: 'dueSoonDays', label: '“Rent due soon” alert (days before due date)', type: 'number', required: true },
                 { name: 'receiptPrefix', label: 'Receipt number prefix', required: true, hint: 'e.g. REC → REC-2026-000001' }, { name: 'invoicePrefix', label: 'Invoice number prefix', required: true }, { name: 'contractPrefix', label: 'Contract number prefix', required: true },
-                { name: 'proratePartialMonths', label: 'Bill a partial first or last month by days', type: 'checkbox', full: true, hint: 'off = always bill the full month' },
+                { name: 'proratePartialMonths', label: 'Bill a last month cut short by the contract end date by days', type: 'checkbox', full: true, hint: 'Rent months run from each tenant\'s start date. off = always bill the full month' },
                 { name: 'requirePaymentVerification', label: 'A second person must verify each payment', type: 'checkbox', full: true, hint: 'off = a payment counts as verified as soon as it is recorded; switching it off also marks the payments waiting for verification as verified' },
                 { name: 'notifyInApp', label: 'In-app notifications', type: 'checkbox', full: true },
               ]}
               onSubmit={(v) => org.mutateAsync({ ...v, defaultDueDay: Number(v.defaultDueDay), defaultGraceDays: Number(v.defaultGraceDays), expiringSoonDays: Number(v.expiringSoonDays), dueSoonDays: Number(v.dueSoonDays) })}>
-              <p className="muted small">These defaults apply to new contracts and future charges. Existing contracts and past charges are not changed. Payments are always applied to the oldest unpaid month first.</p>
+              <p className="muted small">These defaults apply to new contracts and future charges. Existing contracts and past charges are not changed. Rent is billed monthly from each tenant's start date and is due on that day of the month. Payments are always applied to the oldest unpaid month first.</p>
             </AutoForm>
           </div>
         )}

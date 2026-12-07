@@ -26,7 +26,7 @@ export const d = (v: number | string) => new Decimal(v);
 export const DUE_DAY = 5;
 export const GRACE_DAYS = 5;
 /** Status of an unpaid charge for the current month of a contract started on the 1st — it depends on today's date. */
-export const unpaidThisMonth = () => (today() > dueDatesFor({ startDate: thisMonth(), paymentDueDay: DUE_DAY, graceDays: GRACE_DAYS }, thisMonth()).overdueFrom ? 'OVERDUE' : 'UNPAID');
+export const unpaidThisMonth = () => (today() > dueDatesFor({ startDate: thisMonth(), graceDays: GRACE_DAYS }, thisMonth()).overdueFrom ? 'OVERDUE' : 'UNPAID');
 
 export async function resetDatabase(): Promise<void> {
   const rows = await prisma.$queryRaw<Array<{ db: string }>>`SELECT DATABASE() AS db`;

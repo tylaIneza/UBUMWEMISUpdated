@@ -1,6 +1,6 @@
 import { inTransaction, lockContract, prisma, type Tx } from '../db.js';
 import type { Contract, Prisma, RentCharge } from '../generated/prisma/client.js';
-import { addDays, addMonths, dayInMonth, endOfMonth, maxDate, minDate, monthsBetween, startOfMonth } from '../lib/dates.js';
+import { addDays, addMonths, daysBetween, dayInMonth, endOfMonth, maxDate, minDate, monthsBetween, startOfMonth } from '../lib/dates.js';
 import type { Money } from '../lib/money.js';
 import { Decimal, minMoney, money, ZERO } from '../lib/money.js';
 import { logger } from '../logger.js';
@@ -22,28 +22,40 @@ export function billingEnd(contract: Pick<Contract, 'endDate' | 'terminatedOn'>)
 }
 
 /**
- * Share of a calendar month that the contract covers, as [days covered, days in month].
- * A contract running 15 Jan → 14 Jan next year covers 17/31 of its first month and
- * 14/31 of its last, so twelve months of rent are billed in total — and a room that
- * changes tenant mid-month is never billed two full months for the same month.
+ * Rent runs in monthly cycles counted from the tenant's start date, not calendar months: a tenant who
+ * starts on 15 October owes a full month for 15 Oct – 14 Nov, the next on 15 November, and so on.
+ * Each cycle is stored under the calendar month it starts in (`period` = first of that month), and a
+ * start day the month does not have falls on its last day (31 Jan → 28 Feb → 31 Mar).
  */
-export function coveredDays(contract: Pick<Contract, 'startDate' | 'endDate'>, period: Date): [number, number] {
-  const monthEnd = endOfMonth(period);
-  const daysInMonth = monthEnd.getUTCDate();
-  const from = maxDate(period, contract.startDate);
-  const to = minDate(monthEnd, contract.endDate);
-  const days = Math.round((to.getTime() - from.getTime()) / 86_400_000) + 1;
-  return [Math.min(Math.max(days, 0), daysInMonth), daysInMonth];
+export function cycleStart(contract: Pick<Contract, 'startDate'>, period: Date): Date {
+  return dayInMonth(period, contract.startDate.getUTCDate());
+}
+
+/** Last day of the rent cycle that starts in `period`'s month. */
+export function cycleEnd(contract: Pick<Contract, 'startDate'>, period: Date): Date {
+  return addDays(cycleStart(contract, addMonths(period, 1)), -1);
 }
 
 /**
- * What a contract owes for one billing month: the contractual rate in force at the start
- * of that month (or at the contract start, for the first month) plus/minus approved
- * adjustments, prorated by days for a partial first or last month (organization setting).
+ * Days of a rent cycle that the contract covers, as [days covered, days in the cycle]. Every cycle is
+ * whole except, possibly, the last one when the contract ends before the cycle does.
+ */
+export function coveredDays(contract: Pick<Contract, 'startDate' | 'endDate'>, period: Date): [number, number] {
+  const from = cycleStart(contract, period);
+  const end = cycleEnd(contract, period);
+  const total = daysBetween(from, end) + 1;
+  const days = daysBetween(from, minDate(end, contract.endDate)) + 1;
+  return [Math.min(Math.max(days, 0), total), total];
+}
+
+/**
+ * What a contract owes for one rent cycle: the contractual rate in force on the day the cycle
+ * starts plus/minus approved adjustments, prorated by days for a last cycle cut short by the
+ * contract's end date (organization setting).
  * Amounts are rounded to whole francs. An early move-out does not reduce the month's charge.
  */
 export async function rentForPeriod(tx: Tx, contract: Contract, period: Date): Promise<RentForPeriod> {
-  const on = maxDate(period, contract.startDate);
+  const on = cycleStart(contract, period);
   const [rates, adjustments, org] = await Promise.all([
     tx.contractRentRate.findMany({ where: { contractId: contract.id, effectiveFrom: { lte: on }, OR: [{ effectiveTo: null }, { effectiveTo: { gte: on } }] } }),
     tx.rentAdjustment.findMany({ where: { contractId: contract.id, status: 'ACTIVE', effectiveFrom: { lte: on }, OR: [{ effectiveTo: null }, { effectiveTo: { gte: on } }] } }),
@@ -58,26 +70,27 @@ type Adjustment = Rate & { type: string; status: string };
 
 /** The same calculation from rates and adjustments already loaded — used when pricing many contracts at once. */
 function rentFrom(contract: Contract, period: Date, rates: Rate[], adjustments: Adjustment[], prorate: boolean): RentForPeriod {
-  const on = maxDate(period, contract.startDate);
+  const on = cycleStart(contract, period);
   const inForce = (r: Rate) => r.effectiveFrom <= on && (r.effectiveTo === null || r.effectiveTo >= on);
   const rate = rates.find(inForce);
   let base = money(rate?.amount ?? contract.monthlyRent);
   let adjustment = ZERO;
   for (const a of adjustments) if (a.status === 'ACTIVE' && inForce(a)) adjustment = a.type === 'DISCOUNT' ? adjustment.minus(a.amount) : adjustment.plus(a.amount);
-  const [days, daysInMonth] = coveredDays(contract, period);
-  const partial = prorate && days > 0 && days < daysInMonth;
+  const [days, daysInCycle] = coveredDays(contract, period);
+  const partial = prorate && days > 0 && days < daysInCycle;
   if (partial) {
-    const share = (amount: Money) => amount.times(days).dividedBy(daysInMonth).toDecimalPlaces(0, Decimal.ROUND_HALF_UP);
+    const share = (amount: Money) => amount.times(days).dividedBy(daysInCycle).toDecimalPlaces(0, Decimal.ROUND_HALF_UP);
     base = share(base);
     adjustment = share(adjustment);
   }
   // A discount can never push a charge below zero.
   if (base.plus(adjustment).lessThan(0)) adjustment = base.negated();
-  return { base, adjustment, due: base.plus(adjustment), prorated: partial ? [days, daysInMonth] : null };
+  return { base, adjustment, due: base.plus(adjustment), prorated: partial ? [days, daysInCycle] : null };
 }
 
-export function dueDatesFor(contract: Pick<Contract, 'startDate' | 'paymentDueDay' | 'graceDays'>, period: Date) {
-  const dueDate = maxDate(dayInMonth(period, contract.paymentDueDay), contract.startDate);
+/** A cycle's rent is due on the day the cycle starts; it is overdue once the grace days have passed. */
+export function dueDatesFor(contract: Pick<Contract, 'startDate' | 'graceDays'>, period: Date) {
+  const dueDate = cycleStart(contract, period);
   return { dueDate, overdueFrom: addDays(dueDate, contract.graceDays) };
 }
 
@@ -98,23 +111,27 @@ export async function ensureCharge(tx: Tx, contract: Contract, period: Date, tod
   });
 }
 
-/** Billing months of a contract up to and including the month of `upTo`. */
+/** Rent cycles of a contract that have started on or before `upTo`, keyed by the month they start in. */
 export function billablePeriods(contract: Pick<Contract, 'startDate' | 'endDate' | 'terminatedOn' | 'billingStart'>, upTo: Date): Date[] {
   const first = firstBillablePeriod(contract);
-  const last = minDate(startOfMonth(upTo), startOfMonth(billingEnd(contract)));
-  if (last < first) return [];
-  return monthsBetween(first, last);
+  const until = minDate(upTo, billingEnd(contract));
+  return monthsBetween(first, until).filter((p) => cycleStart(contract, p) <= until);
+}
+
+/** Whether the contract bills a rent cycle starting in `period`'s month (regardless of today's date). */
+export function isBillablePeriod(contract: Pick<Contract, 'startDate' | 'endDate' | 'terminatedOn' | 'billingStart'>, period: Date): boolean {
+  return period >= firstBillablePeriod(contract) && cycleStart(contract, period) <= billingEnd(contract);
 }
 
 export function firstBillablePeriod(contract: Pick<Contract, 'startDate' | 'billingStart'>): Date {
   return startOfMonth(contract.billingStart ? maxDate(contract.billingStart, contract.startDate) : contract.startDate);
 }
 
-/** The next month this contract could still be billed for after `after` (used for advance payments), or null. */
+/** The next rent cycle this contract could still be billed for after `after` (used for advance payments), or null. */
 export function nextBillablePeriod(contract: Pick<Contract, 'startDate' | 'endDate' | 'terminatedOn' | 'status' | 'billingStart'>, after: Date | null): Date | null {
   if (!(BILLABLE_STATUSES as readonly string[]).includes(contract.status)) return null;
   const candidate = after ? maxDate(addMonths(after, 1), firstBillablePeriod(contract)) : firstBillablePeriod(contract);
-  return candidate <= startOfMonth(billingEnd(contract)) ? candidate : null;
+  return isBillablePeriod(contract, candidate) ? candidate : null;
 }
 
 /** Generates every missing charge of a contract up to the current month. Caller holds the contract lock. */
@@ -228,7 +245,7 @@ export async function refreshOverdue(orgId: string, today: Date): Promise<number
     WHERE orgId = ${orgId} AND status = 'UNPAID' AND overdueFrom < ${today}`;
 }
 
-/** Sum of rent that active contracts will be billed for a future month (forecast). */
+/** Sum of rent for the cycles that active contracts start in a future month (forecast). */
 export async function expectedRentForMonth(orgId: string, period: Date, buildingId?: string): Promise<Money> {
   const monthEnd = endOfMonth(period);
   const contracts = await prisma.contract.findMany({
@@ -251,6 +268,6 @@ export async function expectedRentForMonth(orgId: string, period: Date, building
     for (const x of a) adjustments.set(x.contractId, [...(adjustments.get(x.contractId) ?? []), x]);
   }
   let total = ZERO;
-  for (const c of contracts) total = total.plus(rentFrom(c, period, rates.get(c.id) ?? [], adjustments.get(c.id) ?? [], Boolean(org?.proratePartialMonths)).due);
+  for (const c of contracts) if (isBillablePeriod(c, period)) total = total.plus(rentFrom(c, period, rates.get(c.id) ?? [], adjustments.get(c.id) ?? [], Boolean(org?.proratePartialMonths)).due);
   return total;
 }
