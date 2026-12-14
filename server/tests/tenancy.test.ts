@@ -113,3 +113,18 @@ describe('one tenant renting several rooms', () => {
     expect((await prisma.room.findUniqueOrThrow({ where: { id: r2.id } })).status).toBe('OCCUPIED');
   });
 });
+
+describe('a separate contract for each room', () => {
+  it('gives each room of the same tenant its own contract, dates and number', async () => {
+    const multi = await makeBuilding(w, 'MC', 1, 2);
+    const r1 = multi.floors[0]!.rooms[0]!;
+    const r2 = multi.floors[0]!.rooms[1]!;
+    const first = await rentWithoutContract(r1.id, thisMonth(), 'Many Rooms Ltd');
+    const second = await createContract(w.actors.MANAGEMENT, { tenantId: first.tenantId, roomId: r2.id, startDate: thisMonth(), endDate: thisMonth(), activate: true, withLease: false });
+    const a = await giveContract(w.actors.MANAGEMENT, first.id, { startDate: thisMonth(), endDate: addMonths(thisMonth(), 12) });
+    const b2 = await giveContract(w.actors.MANAGEMENT, second.id, { startDate: thisMonth(), endDate: addMonths(thisMonth(), 6) });
+    expect(a.contractNumber).not.toBe(b2.contractNumber);
+    expect([a.roomId, isoDate(a.endDate)]).toEqual([r1.id, isoDate(addMonths(thisMonth(), 12))]);
+    expect([b2.roomId, isoDate(b2.endDate)]).toEqual([r2.id, isoDate(addMonths(thisMonth(), 6))]);
+  });
+});

@@ -57,7 +57,9 @@ export function ContractDetail() {
   const toast = useToast();
   const q = useApi(`/contracts/${id}`);
   const [tab, setTab] = useState<Tab>('overview');
-  const [dialog, setDialog] = useState<Dialog>('');
+  // ?give=1 (from the tenant page's per-room "Give contract") opens the Give contract form straight away.
+  const [params] = useSearchParams();
+  const [dialog, setDialog] = useState<Dialog>(params.get('give') ? 'give' : '');
   const today = me!.organization.today;
   const post = (path: string, msg: string | ((r: any) => string)) => useAction((v: any) => api.post(`/contracts/${id}${path}`, v), msg);
   const approvalMsg = (done: string) => (r: any) => (r.executed ? done : 'Request submitted for approval.');

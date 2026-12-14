@@ -1,5 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query';
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { api, ApiError, newSubmissionKey } from '../api';
 import { useAuth, useMeta } from '../auth';
@@ -142,7 +142,7 @@ export function TenantDetail() {
       <PageHead title={<>{t.fullName} <Badge status={t.status} /></>} sub={[t.businessName, t.phone && phone(t.phone), t.idNumber && `ID ${t.idNumber}`].filter(Boolean).join(' · ') || undefined}>
         {can('tenant.archive') && (archived ? <Button variant="primary" onClick={() => setDialog('restore')}>Restore tenant</Button> : <Button onClick={() => setDialog('archive')}>Archive tenant</Button>)}
         {!archived && can('payment.create') && payable.length > 0 && <Link className="btn primary" to={`/payments/new?contractId=${(payable.find((c: any) => Number(c.outstanding) > 0) ?? payable[0]).id}`}>Record payment</Link>}
-        {!archived && can('contract.manage') && noContract && <Link className="btn" to={`/contracts/${noContract.id}`} title="Open the tenancy and press Give contract">Give contract</Link>}
+        {!archived && can('contract.manage') && noContract && t.currentContracts.filter((c: any) => !c.leaseStart).length === 1 && <Link className="btn" to={`/contracts/${noContract.id}?give=1`} title={`Give a contract for room ${noContract.room.number}`}>Give contract</Link>}
         {!archived && can('contract.manage') && t.status !== 'BLACKLISTED' && <Button onClick={() => setDialog('room')} title="Rent one more room to this tenant, with the same TIN and details">{t.currentContracts.length ? 'Assign another room' : 'Assign room'}</Button>}
         {!archived && can('contract.manage') && t.status !== 'BLACKLISTED' && <Link className="btn" to={`/contracts/new?tenantId=${t.id}`} title={t.currentContracts.length ? 'A contract for one more room, for this same tenant' : undefined}>{t.currentContracts.length ? 'New contract for another room' : 'New contract'}</Link>}
         {can('tenant.manage') && <Button onClick={() => setDialog('edit')}>Edit</Button>}
@@ -175,6 +175,9 @@ export function TenantDetail() {
                 <DL key={c.id} items={[
                   ['Building', c.building.name], ['Floor', c.floor.name], ['Room', <Link to={`/rooms/${c.room.id}`}>{c.room.number}</Link>], ['Monthly rent', money(c.monthlyRent)],
                   ['Contract', <><Link to={`/contracts/${c.id}`}>{c.contractNumber}</Link> <Badge status={c.status} />{!c.leaseStart && <> <Badge status="PENDING" text="No contract" /></>}</>], ['Period', tenancyPeriod(c)],
+                  ...(t.currentContracts.length > 1 || !c.leaseStart ? [['', !c.leaseStart && !archived && can('contract.manage')
+                    ? <Link className="btn sm primary" to={`/contracts/${c.id}?give=1`}>Give contract for room {c.room.number}</Link>
+                    : <Link className="btn sm" to={`/contracts/${c.id}`}>Open contract for room {c.room.number}</Link>] as [string, ReactNode]] : []),
                 ]} />
               ))}
             </div>
