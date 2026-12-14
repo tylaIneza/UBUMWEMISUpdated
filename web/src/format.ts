@@ -90,11 +90,13 @@ export const CONTRACT_LENGTHS: Array<{ value: string; label: string }> = [
   { value: '36', label: '3 years' }, { value: 'custom', label: 'Other — choose the end date' },
 ];
 
-/** Contract end for a length in months: the last day of the calendar month `months - 1` after the start month,
- *  so exactly `months` calendar months are billed (rent is billed per calendar month). "2026-11-20", 3 → "2027-01-31". */
+/** Contract end for a length in months: the same day of the month as the start, `months` later
+ *  ("2026-11-20", 3 → "2027-02-20"). A day the end month does not have falls on its last day ("2026-01-31", 1 → "2026-02-28").
+ *  Rent is billed in cycles from the start day, so this is exactly `months` cycles: the cycle that would begin on the end date is not billed. */
 export function endAfterMonths(start: string, months: number): string {
-  const [y, m] = start.split('-').map(Number) as [number, number];
-  return new Date(Date.UTC(y, m - 1 + months, 0)).toISOString().slice(0, 10);
+  const [y, m, d] = start.slice(0, 10).split('-').map(Number) as [number, number, number];
+  const last = new Date(Date.UTC(y, m - 1 + months + 1, 0)).getUTCDate();
+  return new Date(Date.UTC(y, m - 1 + months, Math.min(d, last))).toISOString().slice(0, 10);
 }
 
 /** The day after an ISO date. */

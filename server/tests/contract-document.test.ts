@@ -183,5 +183,9 @@ describe('contract length in Kinyarwanda (Ingingo 8)', () => {
     expect(kinyarwandaDuration(u('2026-11-01'), u('2028-04-30'))).toBe('umwaka umwe n’amezi atandatu (amezi 18)');
     expect(kinyarwandaDuration(u('2026-11-01'), u('2028-10-31'))).toBe('imyaka ibiri (2)');
     expect(kinyarwandaDuration(u('2026-11-10'), u('2026-11-24'))).toBe('iminsi 15 (15)');
+    // Ending on the same day of the month it started, as the forms now set it (a day the month lacks: its last day).
+    expect(kinyarwandaDuration(u('2026-11-20'), u('2027-02-20'))).toBe('amezi atatu (3)');
+    expect(kinyarwandaDuration(u('2026-11-20'), u('2027-11-20'))).toBe('umwaka umwe (1)');
+    expect(kinyarwandaDuration(u('2027-01-31'), u('2027-02-28'))).toBe('ukwezi kumwe (1)');
   });
 });

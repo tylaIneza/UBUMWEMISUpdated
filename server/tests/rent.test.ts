@@ -80,6 +80,17 @@ describe('rent months from the tenant start date', () => {
     expect(list[1]!.note).toBe(`Prorated: 6 of ${cycleDays} days`);
   });
 
+  it('bills exactly the chosen months when the contract ends on the same day it started', async () => {
+    const r = await room(300000);
+    const tenant = await makeTenant(w);
+    const start = addDays(monthsAgo(3), 9); // the 10th, three months ago
+    const end = addDays(monthsAgo(1), 9); // the 10th of last month: two months
+    const contract = await createContract(w.actors.MANAGEMENT, { tenantId: tenant.id, roomId: r.id, startDate: start, endDate: end, activate: true });
+    const list = await charges(contract.id);
+    expect(list.map((c) => isoDate(c.period))).toEqual([monthsAgo(3), monthsAgo(2)].map(isoDate));
+    expect(list.every((c) => num(c.amountDue) === 300000 && c.note === null)).toBe(true);
+  });
+
   it('bills the full cycle when proration is switched off in settings', async () => {
     await prisma.organization.update({ where: { id: w.orgId }, data: { proratePartialMonths: false } });
     const r = await room(310000);

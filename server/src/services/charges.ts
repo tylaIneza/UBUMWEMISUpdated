@@ -115,12 +115,21 @@ export async function ensureCharge(tx: Tx, contract: Contract, period: Date, tod
 export function billablePeriods(contract: Pick<Contract, 'startDate' | 'endDate' | 'terminatedOn' | 'billingStart'>, upTo: Date): Date[] {
   const first = firstBillablePeriod(contract);
   const until = minDate(upTo, billingEnd(contract));
-  return monthsBetween(first, until).filter((p) => cycleStart(contract, p) <= until);
+  return monthsBetween(first, until).filter((p) => cycleStart(contract, p) <= until && !startsOnEndDate(contract, p));
+}
+
+/**
+ * A contract that ends on the same day of the month it started (20 Nov – 20 Feb: three months) has handed the room
+ * back on its end date, so the cycle that would begin that day is not billed. The first cycle always is.
+ */
+function startsOnEndDate(contract: Pick<Contract, 'startDate' | 'endDate'>, period: Date): boolean {
+  const from = cycleStart(contract, period);
+  return from.getTime() === contract.endDate.getTime() && from.getTime() > contract.startDate.getTime();
 }
 
 /** Whether the contract bills a rent cycle starting in `period`'s month (regardless of today's date). */
 export function isBillablePeriod(contract: Pick<Contract, 'startDate' | 'endDate' | 'terminatedOn' | 'billingStart'>, period: Date): boolean {
-  return period >= firstBillablePeriod(contract) && cycleStart(contract, period) <= billingEnd(contract);
+  return period >= firstBillablePeriod(contract) && cycleStart(contract, period) <= billingEnd(contract) && !startsOnEndDate(contract, period);
 }
 
 export function firstBillablePeriod(contract: Pick<Contract, 'startDate' | 'billingStart'>): Date {

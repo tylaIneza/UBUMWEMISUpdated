@@ -282,10 +282,9 @@ export function RegisterTenant() {
 
 // ───────────── Onboarding wizard (also used for "Create contract" with an existing tenant) ─────────────
 
-/** Default contract end: the last day of the 12th month, so exactly twelve calendar months are billed. */
+/** Default contract end: one year after the start, on the same day of the month. */
 function defaultEnd(start: string): string {
-  const [y, m] = start.split('-').map(Number) as [number, number];
-  return new Date(Date.UTC(y, m - 1 + 12, 0)).toISOString().slice(0, 10);
+  return endAfterMonths(start, 12);
 }
 
 

@@ -55,14 +55,16 @@ const YEAR_WORDS = ['', 'umwaka umwe', 'imyaka ibiri', 'imyaka itatu', 'imyaka i
 
 /**
  * How long a lease runs, as written in Ingingo 8: "amezi abiri (2)", "umwaka umwe (1)", "umwaka umwe n’amezi atandatu
- * (amezi 18)". Counted in whole calendar months when the end is the last day of a month (how the forms set it: rent is
- * billed per calendar month) or the day before the same day of a later month; otherwise in days.
+ * (amezi 18)". Counted in whole months when the end is the same day of a later month as the start (how the forms set
+ * it; a day the month lacks falls on its last day), the day before it, or the last day of a month; otherwise in days.
  */
 export function kinyarwandaDuration(start: Date, end: Date): string {
   const dayAfterEnd = new Date(Date.UTC(end.getUTCFullYear(), end.getUTCMonth(), end.getUTCDate() + 1));
   const monthSpan = (end.getUTCFullYear() - start.getUTCFullYear()) * 12 + end.getUTCMonth() - start.getUTCMonth();
   let months: number | null = null;
-  if (dayAfterEnd.getUTCDate() === start.getUTCDate()) months = monthSpan + (dayAfterEnd.getUTCMonth() !== end.getUTCMonth() ? 1 : 0);
+  const sameDay = Math.min(start.getUTCDate(), new Date(Date.UTC(end.getUTCFullYear(), end.getUTCMonth() + 1, 0)).getUTCDate());
+  if (monthSpan > 0 && end.getUTCDate() === sameDay) months = monthSpan;
+  else if (dayAfterEnd.getUTCDate() === start.getUTCDate()) months = monthSpan + (dayAfterEnd.getUTCMonth() !== end.getUTCMonth() ? 1 : 0);
   else if (dayAfterEnd.getUTCDate() === 1) months = monthSpan + 1;
   if (!months || months < 1) {
     const days = Math.round((dayAfterEnd.getTime() - start.getTime()) / 86_400_000);
