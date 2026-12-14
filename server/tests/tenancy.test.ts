@@ -4,7 +4,7 @@ import { addDays, addMonths, isoDate } from '../src/lib/dates.js';
 import { contractDocument } from '../src/services/contractDocument.js';
 import { correctContractDates, createContract, giveContract, OPEN_END, refreshContractStatuses, renewContract, terminateContract } from '../src/services/contracts.js';
 import { contractCredit } from '../src/services/payments.js';
-import { createTenant } from '../src/services/tenants.js';
+import { createTenant, tenantDetail } from '../src/services/tenants.js';
 import { charges, createWorld, failure, loginAs, makeBuilding, monthsAgo, num, pay, thisMonth, today, type BuildingFixture, type World } from './helpers.js';
 
 let w: World;
@@ -91,5 +91,25 @@ describe('giving a contract later', () => {
     expect([res.status, res.body.leaseStart?.slice(0, 10), res.body.endDate?.slice(0, 10)]).toEqual([200, '2027-01-01', '2027-12-31']);
     // A room without a move-in day is refused rather than guessed.
     expect((await manager.post('/tenants', { fullName: 'No Date', roomId: extra.floors[0]!.rooms[0]!.id })).body.error.details.fields.startDate).toBeTruthy();
+  });
+});
+
+describe('one tenant renting several rooms', () => {
+  it('keeps one record (same TIN and details) with each room billed on its own, and stays active while any room is kept', async () => {
+    const multi = await makeBuilding(w, 'MR', 1, 2);
+    const r1 = multi.floors[0]!.rooms[0]!;
+    const r2 = multi.floors[0]!.rooms[1]!;
+    const tenancy1 = await rentWithoutContract(r1.id, thisMonth(), 'Two Rooms Ltd');
+    const tenancy2 = await createContract(w.actors.MANAGEMENT, { tenantId: tenancy1.tenantId, roomId: r2.id, startDate: thisMonth(), endDate: addDays(addMonths(thisMonth(), 12), -1), activate: true });
+    expect(tenancy2.tenantId).toBe(tenancy1.tenantId);
+    expect(await prisma.tenant.count({ where: { fullName: 'Two Rooms Ltd' } })).toBe(1);
+    expect((await charges(tenancy1.id)).length).toBe(1);
+    expect((await charges(tenancy2.id)).length).toBe(1);
+    const detail = await tenantDetail(w.orgId, tenancy1.tenantId);
+    expect(detail.currentContracts.length).toBe(2);
+    expect(num(detail.financial.monthlyRent)).toBe(r1.rent + r2.rent);
+    await terminateContract(w.actors.MANAGEMENT, tenancy1.id, { moveOutDate: today(), reason: 'Gave back one room' });
+    expect((await prisma.tenant.findUniqueOrThrow({ where: { id: tenancy1.tenantId } })).status).toBe('ACTIVE');
+    expect((await prisma.room.findUniqueOrThrow({ where: { id: r2.id } })).status).toBe('OCCUPIED');
   });
 });

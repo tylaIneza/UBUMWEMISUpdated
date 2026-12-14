@@ -1,7 +1,7 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { api, newSubmissionKey } from '../api';
+import { api, ApiError, newSubmissionKey } from '../api';
 import { useAuth, useMeta } from '../auth';
 import { CONTRACT_LENGTHS, date, dateTime, endAfterMonths, label, money, monthRange, parsePhone, phone, smsLink, tenancyPeriod } from '../format';
 import { DocumentsPanel, EbmReceiptsPanel, ImportPanel, LedgerTable, PaymentsTable, TimelinePanel, useAction, useApi } from '../shared';
@@ -143,8 +143,8 @@ export function TenantDetail() {
         {can('tenant.archive') && (archived ? <Button variant="primary" onClick={() => setDialog('restore')}>Restore tenant</Button> : <Button onClick={() => setDialog('archive')}>Archive tenant</Button>)}
         {!archived && can('payment.create') && payable.length > 0 && <Link className="btn primary" to={`/payments/new?contractId=${(payable.find((c: any) => Number(c.outstanding) > 0) ?? payable[0]).id}`}>Record payment</Link>}
         {!archived && can('contract.manage') && noContract && <Link className="btn" to={`/contracts/${noContract.id}`} title="Open the tenancy and press Give contract">Give contract</Link>}
-        {!archived && can('contract.manage') && t.status !== 'BLACKLISTED' && !t.currentContracts.length && <Button onClick={() => setDialog('room')}>Assign room</Button>}
-        {!archived && can('contract.manage') && t.status !== 'BLACKLISTED' && !noContract && <Link className="btn" to={`/contracts/new?tenantId=${t.id}`}>New contract</Link>}
+        {!archived && can('contract.manage') && t.status !== 'BLACKLISTED' && <Button onClick={() => setDialog('room')} title="Rent one more room to this tenant, with the same TIN and details">{t.currentContracts.length ? 'Assign another room' : 'Assign room'}</Button>}
+        {!archived && can('contract.manage') && t.status !== 'BLACKLISTED' && <Link className="btn" to={`/contracts/new?tenantId=${t.id}`} title={t.currentContracts.length ? 'A contract for one more room, for this same tenant' : undefined}>{t.currentContracts.length ? 'New contract for another room' : 'New contract'}</Link>}
         {can('tenant.manage') && <Button onClick={() => setDialog('edit')}>Edit</Button>}
         {can('data.delete') && <Button variant="ghost" onClick={() => setDialog('delete')}>Delete</Button>}
         {!archived && can('tenant.blacklist') && (t.status === 'BLACKLISTED' ? <Button onClick={() => setDialog('unblacklist')}>Remove from blacklist</Button> : <Button onClick={() => setDialog('blacklist')}>Blacklist</Button>)}
@@ -213,12 +213,13 @@ export function TenantDetail() {
       )}
       {dialog === 'restore' && <Confirm title={`Restore ${t.fullName}?`} confirmLabel="Restore tenant" onClose={() => setDialog('')} onConfirm={() => restore.mutateAsync(undefined as never)}>{t.fullName} will appear in the lists again as a former tenant. Their ended tenancy and the rent that was waived stay as they are; to rent a room to them again, create a new contract.</Confirm>}
       {dialog === 'room' && (
-        <Modal title={`Assign a room to ${t.fullName}`} onClose={() => setDialog('')}>
+        <Modal title={t.currentContracts.length ? `Assign another room to ${t.fullName}` : `Assign a room to ${t.fullName}`} onClose={() => setDialog('')}>
           {!rooms.data ? <Loading /> : (
             <AutoForm submitLabel="Assign room" onCancel={() => setDialog('')} initial={{ startDate: me!.organization.today }} fields={[
               { name: 'roomId', label: 'Room', type: 'select', searchable: true, required: true, options: vacantRoomOptions(rooms.data), placeholder: 'Choose a vacant room…', hint: 'Search by building, floor, room number or rent.' },
               { name: 'startDate', label: 'Moved in on', type: 'date', required: true, hint: 'Rent is counted from this day.' },
             ]} onSubmit={async (v) => { await assignRoom.mutateAsync(v); setDialog(''); }}>
+              {t.currentContracts.length > 0 && <p className="small">{t.fullName} keeps {t.currentContracts.map((c: any) => `room ${c.room.number}`).join(', ')}. The new room is added to the same tenant (same TIN and details) and billed separately.</p>}
               <p className="muted small">No contract is made. {t.fullName} rents the room, rent is billed every month and you can record payments. You can give a contract later, whenever you decide.</p>
             </AutoForm>
           )}
@@ -253,7 +254,25 @@ export function RegisterTenant() {
   const [params] = useSearchParams();
   const canAssign = can('contract.manage');
   const rooms = useApi('/rooms/map', undefined, canAssign);
+  // The ID or TIN typed belongs to a tenant already registered: offer to give them the room instead of a second record.
+  const [dup, setDup] = useState<{ tenantId: string; fullName: string; roomId: string; startDate: string; what: string } | null>(null);
+  const [giving, setGiving] = useState(false);
   if (canAssign && !rooms.data) return rooms.error ? <ErrorBox error={rooms.error} /> : <Loading />;
+  const roomLabel = (roomId: string) => vacantRoomOptions(rooms.data).find((o) => o.value === roomId)?.label ?? 'the room';
+  const giveToExisting = async () => {
+    if (!dup) return;
+    setGiving(true);
+    try {
+      await api.post('/contracts', { tenantId: dup.tenantId, roomId: dup.roomId, startDate: dup.startDate, endDate: dup.startDate, activate: true, withLease: false });
+      await qc.invalidateQueries();
+      toast(`${dup.fullName} now also rents ${roomLabel(dup.roomId)}.`);
+      navigate(`/tenants/${dup.tenantId}`);
+    } catch (e) {
+      toast(e instanceof Error ? e.message : 'The room could not be assigned.', 'error');
+    } finally {
+      setGiving(false);
+    }
+  };
   return (
     <div className="stack">
       <PageHead title="Add tenant" sub="Only the name is required. The other details can be added now or later.">
@@ -268,11 +287,26 @@ export function RegisterTenant() {
           ] : []),
           ...TENANT_FIELDS.slice(1),
         ]} onSubmit={async (v) => {
-          const created = await api.post('/tenants', v);
+          setDup(null);
+          let created;
+          try {
+            created = await api.post('/tenants', v);
+          } catch (e) {
+            if (e instanceof ApiError && (e.code === 'DUPLICATE_TIN' || e.code === 'DUPLICATE_TENANT') && e.details?.tenantId) {
+              setDup({ tenantId: e.details.tenantId, fullName: e.details.fullName, roomId: v.roomId ?? '', startDate: v.startDate ?? me!.organization.today, what: e.code === 'DUPLICATE_TIN' ? 'TIN' : 'ID number' });
+            }
+            throw e;
+          }
           await qc.invalidateQueries();
           toast(v.roomId ? `${created.fullName} registered and now rents the room. Record their payments from their page.` : `${created.fullName} registered.`);
           navigate(`/tenants/${created.id}`);
         }}>
+          {dup && (
+            <div className="alert amber"><div className="grow"><strong>{dup.fullName}</strong> is already registered with this {dup.what}. A tenant can rent several rooms under one record — {dup.roomId ? <>give {roomLabel(dup.roomId)} to {dup.fullName} instead of registering them again.</> : <>open {dup.fullName} and press “Assign another room”.</>}</div>
+              {dup.roomId && canAssign && <Button size="sm" variant="primary" busy={giving} onClick={giveToExisting}>Give this room to {dup.fullName}</Button>}
+              <Link className="btn sm" to={`/tenants/${dup.tenantId}`}>Open {dup.fullName}</Link>
+            </div>
+          )}
           <div className="alert blue"><div>No contract is made here. The tenant rents the room, rent is billed every month and you can record their payments. Whenever you decide to give them a contract, open their tenancy and press <strong>Give contract</strong> — you choose its start date then.</div></div>
         </AutoForm>
       </Card>
