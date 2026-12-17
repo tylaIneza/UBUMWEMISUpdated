@@ -1,0 +1,75 @@
+/* Seasonal greetings (see holidays.tsx). Decorative only; never printed, and still for people who ask for reduced motion. */
+
+@keyframes hol-fall { from { transform: translate3d(0, -40px, 0) rotate(0deg); } 50% { transform: translate3d(18px, 50vh, 0) rotate(180deg); } to { transform: translate3d(-6px, 105vh, 0) rotate(360deg); } }
+@keyframes hol-fall-short { from { transform: translate3d(0, -30px, 0); opacity: 0; } 15% { opacity: .8; } to { transform: translate3d(10px, 170px, 0); opacity: 0; } }
+@keyframes hol-twinkle { 0%, 100% { opacity: 1; } 50% { opacity: .35; } }
+@keyframes hol-sway { 0%, 100% { transform: rotate(-8deg); } 50% { transform: rotate(8deg); } }
+@keyframes hol-in { from { opacity: 0; transform: translateY(-8px); } to { opacity: 1; transform: none; } }
+
+/* ── Snow / confetti ── */
+.hol-snow { position: fixed; inset: 0; pointer-events: none; overflow: hidden; z-index: 5; }
+.hol-snow.brief { position: absolute; z-index: 0; }
+.hol-flake, .hol-confetti { position: absolute; top: 0; color: #fff; line-height: 1; text-shadow: 0 0 6px rgba(255, 255, 255, .7);
+  animation: hol-fall linear infinite; will-change: transform; }
+.hol-confetti { border-radius: 2px; }
+.hol-snow.brief .hol-flake, .hol-snow.brief .hol-confetti { animation-name: hol-fall-short; animation-iteration-count: 2; opacity: 0; }
+
+/* ── String of lights ── */
+.hol-lights { position: absolute; left: 0; right: 0; top: 6px; display: flex; justify-content: space-around; padding: 0 24px; pointer-events: none; z-index: 1; }
+.hol-lights span { display: block; width: 9px; height: 12px; border-radius: 50% 50% 45% 45%; animation: hol-twinkle 1.6s ease-in-out infinite; }
+.hol-sway { display: inline-block; transform-origin: 50% 0; animation: hol-sway 2.4s ease-in-out infinite; }
+
+/* ── Sign-in screen ── */
+.ax-brand .hol-lights { top: 8px; }
+.hol-chip { font-size: 13px; font-weight: 600; color: #f6c860; background: rgba(246, 200, 96, .12); border: 1px solid rgba(246, 200, 96, .35);
+  padding: 6px 12px; border-radius: 999px; white-space: nowrap; }
+.ax-brand-top.has-holiday { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-top: 10px; }
+.hol-visual-emojis { position: absolute; right: 26px; top: 0; display: flex; gap: 14px; font-size: 30px; z-index: 1; }
+.hol-visual-line { display: block; margin-bottom: 8px; font-size: 14px; letter-spacing: .16em; text-transform: uppercase; color: #f6c860; font-weight: 700; }
+
+.hol-card { position: relative; overflow: hidden; width: min(440px, 100%); box-sizing: border-box; display: flex; gap: 14px; align-items: flex-start;
+  padding: 18px 20px; border-radius: 20px; color: #fff; animation: hol-in .5s ease-out both;
+  background: linear-gradient(135deg, #8f1d2c 0%, #b4232f 45%, #0f5c46 100%);
+  box-shadow: 0 20px 50px -20px rgba(180, 35, 47, .7), 0 0 0 1px rgba(246, 200, 96, .45) inset; }
+.hol-card.newyear { background: linear-gradient(135deg, #1a1446 0%, #3b2a8f 45%, #8a6a12 100%); box-shadow: 0 20px 50px -20px rgba(59, 42, 143, .8), 0 0 0 1px rgba(246, 200, 96, .45) inset; }
+.hol-card-bg { position: absolute; right: -6px; bottom: -16px; font-size: 64px; line-height: 1; opacity: .18; transform: rotate(12deg); pointer-events: none; }
+.hol-card-icon { flex: none; width: 48px; height: 48px; border-radius: 14px; background: rgba(255, 255, 255, .14); display: grid; place-items: center; font-size: 26px; }
+.hol-card-text { position: relative; display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.hol-card p { margin: 0; }
+.hol-card-title { font-size: 18px; font-weight: 800; letter-spacing: -.01em; }
+.hol-card-sub { font-size: 13.5px; line-height: 1.5; color: #fde9c4; }
+.hol-card-rw { margin-top: 4px !important; font-size: 12.5px; font-weight: 600; color: #f6c860; }
+
+/* ── Dashboard banner ── */
+.hol-banner { position: relative; overflow: hidden; border-radius: 18px; padding: 24px 64px 20px 24px; color: #fff; animation: hol-in .5s ease-out both;
+  background: linear-gradient(120deg, #7c1626 0%, #b4232f 40%, #0f5c46 100%);
+  box-shadow: 0 20px 50px -24px rgba(180, 35, 47, .8), 0 0 0 1px rgba(246, 200, 96, .45) inset; }
+.hol-banner.newyear { background: linear-gradient(120deg, #1a1446 0%, #3b2a8f 45%, #8a6a12 100%); box-shadow: 0 20px 50px -24px rgba(59, 42, 143, .8), 0 0 0 1px rgba(246, 200, 96, .45) inset; }
+.hol-banner-body { position: relative; z-index: 1; display: flex; align-items: center; gap: 20px; }
+.hol-banner-icon { flex: none; width: 64px; height: 64px; border-radius: 18px; background: rgba(255, 255, 255, .14); display: grid; place-items: center; font-size: 36px; }
+.hol-banner-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.hol-banner p { margin: 0; }
+.hol-banner-title { font-size: 22px; font-weight: 800; letter-spacing: -.01em; color: #fff; }
+.hol-banner-sub { font-size: 14px; line-height: 1.5; color: #fde9c4; }
+.hol-banner-emojis { flex: none; display: flex; gap: 10px; font-size: 30px; }
+.hol-close { position: absolute; z-index: 2; top: 14px; right: 14px; width: 36px; height: 36px; display: grid; place-items: center; padding: 0;
+  border-radius: 10px; border: 1px solid rgba(255, 255, 255, .3); background: rgba(0, 0, 0, .18); color: #fff; font-size: 16px; cursor: pointer; }
+.hol-close:hover { background: rgba(0, 0, 0, .32); }
+.hol-close:focus-visible { outline: 2px solid #f6c860; outline-offset: 2px; }
+
+@media (max-width: 920px) { .hol-visual-line { display: none; } .hol-visual-emojis { font-size: 22px; gap: 8px; right: 14px; } .ax-brand-top.has-holiday { margin-top: 6px; } }
+@media (max-width: 720px) {
+  .hol-banner { padding: 26px 52px 18px 16px; }
+  .hol-banner-body { gap: 12px; align-items: flex-start; }
+  .hol-banner-icon { width: 46px; height: 46px; font-size: 26px; border-radius: 14px; }
+  .hol-banner-title { font-size: 18px; }
+  .hol-banner-sub { font-size: 13px; }
+  .hol-banner-emojis { display: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hol-snow { display: none; }
+  .hol-lights span, .hol-sway, .hol-card, .hol-banner { animation: none; }
+}
+
+@media print { .hol-snow, .hol-lights, .hol-card, .hol-banner, .hol-chip, .hol-visual-emojis, .hol-visual-line { display: none !important; } }

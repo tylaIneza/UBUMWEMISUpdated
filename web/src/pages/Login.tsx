@@ -5,6 +5,7 @@ import { useAuth } from '../auth';
 import { dateTime, date as fmtDate, money, month } from '../format';
 import { PdfPages } from '../pdf';
 import { devicePlatform, isInstalledApp, useInstallApp } from '../pwa';
+import { Lights, LoginGreeting, Snow, useHoliday, type Holiday } from '../holidays';
 import './login.css';
 
 /**
@@ -57,15 +58,20 @@ function Brand({ compact }: { compact?: boolean }) {
   );
 }
 
-function BrandPanel() {
+function BrandPanel({ holiday }: { holiday: Holiday | null }) {
   return (
     <aside className="ax-brand" aria-label="UBUMWE HOUSE">
       <div className="ax-glow one" /><div className="ax-glow two" />
-      <div className="ax-brand-top ax-rise" style={{ animationDelay: '0ms' }}><Brand /></div>
+      {holiday && <Lights count={12} />}
+      <div className={`ax-brand-top ax-rise ${holiday ? 'has-holiday' : ''}`} style={{ animationDelay: '0ms' }}>
+        <Brand />
+        {holiday && <span className="hol-chip">❄️ Season's Greetings</span>}
+      </div>
       <div className="ax-visual ax-rise" style={{ animationDelay: '80ms' }}>
         <img src="/brand/ubumwe-house.jpg" alt="The UBUMWE HOUSE building" />
         <div className="ax-visual-shade" />
-        <p className="ax-visual-caption">More Than Just a Building</p>
+        {holiday && <div className="hol-visual-emojis" aria-hidden="true">{holiday.emojis.map((e, i) => <span key={e} className="hol-sway" style={{ animationDelay: `${i * 0.6}s` }}>{e}</span>)}</div>}
+        <p className="ax-visual-caption">{holiday && <span className="hol-visual-line">{holiday.kind === 'christmas' ? '🎄' : '🎆'} {holiday.headline}</span>}More Than Just a Building</p>
       </div>
       <div className="ax-brand-foot ax-rise" style={{ animationDelay: '160ms' }}>
         <p className="ax-tagline">Shops <i>•</i> Offices <i>•</i> Your Business Home</p>
@@ -596,6 +602,7 @@ export function Login() {
   const [challenge, setChallenge] = useState<Challenge | null>(null);
   const [notice, setNotice] = useState('');
   const [verified, setVerified] = useState(false);
+  const holiday = useHoliday();
   const signedInHere = useRef(false);
 
   // Slide the current step out, then bring the next one in: one continuous flow rather than a page change.
@@ -619,8 +626,9 @@ export function Login() {
 
   return (
     <div className="ax">
-      <BrandPanel />
+      <BrandPanel holiday={holiday} />
       <main className="ax-panel">
+        {holiday && step === 'login' && <LoginGreeting holiday={holiday} />}
         <div className="ax-card">
           <div className="ax-card-brand"><Brand compact /></div>
           <div key={step} className={`ax-stage ${leaving ? (back ? 'out-back' : 'out') : back ? 'in-back' : 'in'}`}>
@@ -631,8 +639,9 @@ export function Login() {
         </div>
         {step === 'login' && <BalanceCheck />}
         {step === 'login' && <GetTheApp />}
-        <p className="ax-foot">© {new Date().getFullYear()} UBUMWE HOUSE · Secure sign-in</p>
+        <p className="ax-foot">© {new Date().getFullYear()} UBUMWE HOUSE · Secure sign-in{holiday ? ' · Happy Holidays 🎄' : ''}</p>
       </main>
+      {holiday && <Snow holiday={holiday} count={32} />}
     </div>
   );
 }

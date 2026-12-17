@@ -4,6 +4,7 @@ import { useAuth } from '../auth';
 import { date, dateTime, money, percent, phone, tenancyPeriod } from '../format';
 import { useApi } from '../shared';
 import { I, type IconName } from '../icons';
+import { DashboardGreeting, useHoliday } from '../holidays';
 import { Alert, Badge, Button, Card, DL, Empty, ErrorBox, Loading, Modal, PageHead, Stat, Table } from '../ui';
 
 export function QuickActions() {
@@ -100,6 +101,7 @@ function AlertTile({ n, text, to, tone, icon }: { n: number; text: string; to: s
 export function Dashboard() {
   const { buildingId, me, can } = useAuth();
   const q = useApi('/dashboard', { buildingId });
+  const holiday = useHoliday();
   const navigate = useNavigate();
   if (q.error) return <ErrorBox error={q.error} />;
   if (!q.data) return <Loading what="Loading dashboard" />;
@@ -110,6 +112,7 @@ export function Dashboard() {
     <div className="stack">
       {/* The UBUMWE HOUSE building: shown clearly in the banner, and blurred behind the rest of the page. */}
       <div className="dash-wallpaper" aria-hidden="true" />
+      {holiday && <DashboardGreeting holiday={holiday} name={me?.user.name} />}
       <div className="dash-hero">
         <PageHead title="Dashboard" sub={`${d.month} · as of ${date(d.today)}`}><QuickActions /></PageHead>
       </div>
