@@ -93,7 +93,9 @@ recreated from the web application.
 
 - The dump is a consistent snapshot (`--single-transaction`) and includes triggers and constraints; the script fails
   if the dump is empty or incomplete.
-- Schedule it at least daily (cron example: `15 1 * * * cd /opt/rpms && ./scripts/backup.sh /var/backups/rpms`).
+- `./scripts/auto-backup.sh install` runs it every day at 00:00 Rwanda time (systemd timer) and keeps 30 days in
+  `~/backups/rpms`; `./scripts/auto-backup.sh status` shows the next run and the last result.
+- Without systemd, schedule it at least daily (cron example: `15 1 * * * cd /opt/rpms && ./scripts/backup.sh /var/backups/rpms`).
 - Copy the files **off the server** (another machine or cloud storage) and keep several generations
   (e.g. 14 daily, 12 monthly). Protect them like the database itself: they contain personal and financial data.
 - If `mysqldump` is not on `PATH`, set `MYSQLDUMP=/path/to/mysqldump` (XAMPP:
