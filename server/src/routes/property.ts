@@ -255,7 +255,8 @@ propertyRouter.post('/contracts/:id/renew', requirePermission('contract.manage')
   res.status(201).json(await contracts.renewContract(actorOf(req), zId.parse(req.params.id), body));
 });
 propertyRouter.post('/contracts/:id/dates', requirePermission('contract.manage'), async (req, res) => {
-  const body = z.object({ startDate: zDate, endDate: zDate, reason: zRequiredText(255, 'Reason') }).parse(req.body);
+  // Without a signed contract there is no end date to send: only the move-in day changes.
+  const body = z.object({ startDate: zDate, endDate: zOptionalDate, reason: zRequiredText(255, 'Reason') }).parse(req.body);
   res.json(await contracts.correctContractDates(actorOf(req), zId.parse(req.params.id), body));
 });
 propertyRouter.post('/contracts/:id/give', requirePermission('contract.manage'), async (req, res) => {

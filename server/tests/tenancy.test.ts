@@ -56,6 +56,20 @@ describe('renting a room without a contract', () => {
     expect((await charges(tenancy.id)).map((c) => isoDate(c.period))).toEqual([isoDate(thisMonth())]);
   });
 
+  it('accepts an earlier move-in day from the form, which sends no end date', async () => {
+    const own = await makeBuilding(w, 'MV', 1, 1);
+    const tenancy = await rentWithoutContract(own.floors[0]!.rooms[0]!.id, today());
+    const manager = await loginAs(w.emails.MANAGEMENT);
+    const earlier = addDays(today(), -14);
+    const res = await manager.post(`/contracts/${tenancy.id}/dates`, { startDate: isoDate(earlier), reason: 'Started working earlier' });
+    expect([res.status, res.body.startDate?.slice(0, 10), res.body.endDate?.slice(0, 10), res.body.leaseStart]).toEqual([200, isoDate(earlier), isoDate(OPEN_END), null]);
+    const billed = await charges(tenancy.id);
+    expect([isoDate(billed[0]!.dueDate), num(billed[0]!.amountDue)]).toEqual([isoDate(earlier), num(tenancy.monthlyRent)]);
+    // A signed contract still needs its end date.
+    const signed = await giveContract(w.actors.MANAGEMENT, tenancy.id, { startDate: today(), endDate: addMonths(today(), 6) });
+    expect((await manager.post(`/contracts/${signed.id}/dates`, { startDate: isoDate(earlier), reason: 'x' })).status).toBe(400);
+  });
+
   it('ends at move-out like any tenancy', async () => {
     const room = rooms()[4]!;
     const tenancy = await rentWithoutContract(room.id, monthsAgo(1));

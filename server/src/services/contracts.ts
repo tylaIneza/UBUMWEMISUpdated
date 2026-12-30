@@ -237,7 +237,7 @@ export async function syncContractRents(orgId: string, today: Date): Promise<num
  * months outside the new period, and months whose amount or due date changes, are voided (money already paid to
  * them returns to the tenant as credit) and billed again; the credit then settles the new charges, oldest first.
  */
-export async function correctContractDates(actor: Actor, id: string, input: { startDate: Date; endDate: Date; reason: string }) {
+export async function correctContractDates(actor: Actor, id: string, request: { startDate: Date; endDate?: Date; reason: string }) {
   const org = await getOrg(actor.orgId);
   const today = businessDate(org.timezone);
   return inTransaction(async (tx) => {
@@ -249,10 +249,12 @@ export async function correctContractDates(actor: Actor, id: string, input: { st
     if (!isOccupying(before.status)) {
       throw conflict(before.status === 'DRAFT' ? 'Change the dates of a draft with Edit terms.' : `This contract is ${before.status.toLowerCase()}, so its dates can no longer be corrected.`, 'NOT_ACTIVE');
     }
-    if (!input.reason.trim()) throw badRequest('Give a reason for correcting the dates.', 'REASON_REQUIRED');
+    if (!request.reason.trim()) throw badRequest('Give a reason for correcting the dates.', 'REASON_REQUIRED');
     // Without a contract only the move-in day can change; the tenancy stays open-ended.
-    if (!before.leaseStart) input = { ...input, endDate: OPEN_END };
-    else if (before.leaseStart > before.startDate && input.startDate > before.leaseStart) {
+    const endDate = before.leaseStart ? request.endDate : OPEN_END;
+    if (!endDate) throw badRequest('Choose the end date of the contract.', 'INVALID_DATES');
+    const input = { ...request, endDate };
+    if (before.leaseStart && before.leaseStart > before.startDate && input.startDate > before.leaseStart) {
       throw badRequest(`The tenant cannot move in after their contract starts (${isoDate(before.leaseStart)}).`, 'INVALID_DATES');
     }
     if (input.endDate < input.startDate) throw badRequest('The end date must be on or after the start date.', 'INVALID_DATES');
