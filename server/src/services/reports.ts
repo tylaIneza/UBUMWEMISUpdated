@@ -10,6 +10,7 @@ import { missingEbmWhere } from './invoices.js';
 import { templateLogo } from './contractDocument.js';
 import { reconcileCache } from './reconcileCache.js';
 import { getOrg } from './org.js';
+import { visitorCounts } from './visitors.js';
 import { OCCUPYING_STATUSES } from './property.js';
 
 // ───────────────────────── Report model ─────────────────────────
@@ -1165,6 +1166,7 @@ export async function dashboard(actor: Actor, buildingId?: string) {
     WHERE orgId = ${actor.orgId} AND balance > 0 AND overdueFrom < ${today} AND status IN ('UNPAID', 'PARTIAL', 'OVERDUE')
     ${buildingId ? Prisma.sql`AND buildingId = ${buildingId}` : Prisma.empty}`);
 
+  const visitors = await visitorCounts(org.timezone);
   const allBuildings = await prisma.building.findMany({ where: { orgId: actor.orgId, status: 'ACTIVE' }, select: { id: true, name: true }, orderBy: { name: 'asc' } });
   const [recentPayments, recentTenants, recentContracts, recentExpenses, recentMaintenance] = await Promise.all([
     actor.permissions.has('payment.view')
@@ -1183,7 +1185,7 @@ export async function dashboard(actor: Actor, buildingId?: string) {
   ]);
 
   return {
-    today: isoDate(today), month: periodLabel(monthStart), isDemoData: org.isDemo, currency: org.currency,
+    today: isoDate(today), month: periodLabel(monthStart), isDemoData: org.isDemo, currency: org.currency, visitors,
     property: { buildings, floors, rooms: o.total, occupied: o.occupied, vacant: o.vacant, reserved: o.reserved, maintenance: o.maintenance, tenants, occupancyRate: o.rate },
     financial: seesMoney
       ? {

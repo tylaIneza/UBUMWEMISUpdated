@@ -1096,3 +1096,17 @@ model AuditLog {
   @@index([createdAt])
   @@map("audit_logs")
 }
+
+/// One row per IP address that has opened the website, however many times it comes back. The address itself is
+/// not stored, only a keyed hash of it, which is enough to recognise the same visitor again.
+model SiteVisitor {
+  ipHash         String    @id @db.Char(64)
+  firstSeenAt    DateTime  @default(now())
+  lastSeenAt     DateTime  @default(now())
+  /// Last time a tenant's balance was found by TIN from this address (the public check on the sign-in page).
+  tenantCheckAt  DateTime?
+
+  @@index([lastSeenAt])
+  @@index([tenantCheckAt])
+  @@map("site_visitors")
+}

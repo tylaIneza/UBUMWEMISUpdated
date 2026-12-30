@@ -21,6 +21,7 @@ import { openEbmReceiptByTin } from '../services/documents.js';
 import { normalizeTin } from '../lib/identity.js';
 import { listAudit, timeline } from '../services/timeline.js';
 import * as users from '../services/users.js';
+import { recordVisit } from '../services/visitors.js';
 import { businessDate, endOfMonth, startOfMonth } from '../lib/dates.js';
 
 export const coreRouter = Router();
@@ -42,7 +43,9 @@ const tinLookupLimiter = rateLimit({
 
 coreRouter.post('/public/tenant-balance', tinLookupLimiter, async (req, res) => {
   const body = z.object({ tin: z.string().trim().max(40) }).parse(req.body);
-  res.json({ results: await lookupByTin(body.tin, clientInfo(req)) });
+  const results = await lookupByTin(body.tin, clientInfo(req));
+  if (results.length > 0) await recordVisit(req.ip, true);
+  res.json({ results });
 });
 
 /** Downloads of a tenant's EBM receipts: more than balance checks (a tenant may fetch several months), still limited. */
@@ -102,7 +105,12 @@ coreRouter.post('/auth/logout', requireAuth, async (req, res) => {
   res.json({ ok: true });
 });
 
-coreRouter.get('/auth/me', requireAuth, async (req, res) => {
+// Every page of the website asks who is signed in when it opens, visitors on the sign-in page included, so this is
+// where visits are counted.
+coreRouter.get('/auth/me', async (req, _res, next) => {
+  await recordVisit(req.ip);
+  next();
+}, requireAuth, async (req, res) => {
   const actor = actorOf(req);
   const [org, user, unread] = await Promise.all([
     getOrg(actor.orgId),

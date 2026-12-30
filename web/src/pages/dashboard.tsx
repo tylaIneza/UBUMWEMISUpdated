@@ -167,6 +167,14 @@ export function Dashboard() {
         </>
       )}
 
+      {d.visitors && (
+        <section aria-label="Website visitors" className="grid c3">
+          <Stat icon={<I name="users" />} k="Website visitors" v={d.visitors.total} s="Different IP addresses; coming back is not counted again" />
+          <Stat icon={<I name="calendar" />} k="Visitors today" v={d.visitors.today} s="Different IP addresses seen today" />
+          <Stat icon={<I name="receipt" />} tone="teal" k="Visitors who checked a tenant balance" v={d.visitors.tenants} s="Found a tenant by TIN on the sign-in page" />
+        </section>
+      )}
+
       <section aria-label="Alerts">
         <h2 style={{ marginBottom: 8 }}>Needs attention</h2>
         <div className="grid c4">
