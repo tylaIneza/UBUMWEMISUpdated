@@ -6,6 +6,7 @@ import { useAuth, useMeta } from './auth';
 import { label } from './format';
 import { I, type IconName } from './icons';
 import { useInstallApp } from './pwa';
+import { setTheme, useTheme } from './theme';
 import { Badge, Button, useDebounced } from './ui';
 
 interface NavItem {
@@ -64,6 +65,7 @@ export function Layout() {
   // Computers: the sidebar can shrink to icons only; the choice is remembered on this device.
   const [collapsed, setCollapsed] = useState(() => { try { return localStorage.getItem('sidebar-collapsed') === '1'; } catch { return false; } });
   const toggleSidebar = () => setCollapsed((c) => { try { localStorage.setItem('sidebar-collapsed', c ? '0' : '1'); } catch { /* storage unavailable */ } return !c; });
+  const { theme, next } = useTheme();
   const { install } = useInstallApp();
   const [logo, setLogo] = useState(true);
   useEffect(() => setMenu(false), [location.pathname]);
@@ -152,6 +154,7 @@ export function Layout() {
           </select>
           <GlobalSearch />
           <div className="row user-area" style={{ marginLeft: 'auto', flexWrap: 'nowrap' }}>
+            <button type="button" className="icon-btn theme-btn" onClick={() => setTheme(next.id)} aria-label={`Colour mode: ${theme.name}. Switch to ${next.name}`} title={`${theme.name} mode — click for ${next.name}`}><I name={theme.icon} /></button>
             <Link to="/notifications" className="icon-btn" aria-label={`Notifications${unread.data?.unread ? `, ${unread.data.unread} unread` : ''}`} title="Notifications">
               <I name="bell" />{Boolean(unread.data?.unread) && <span className="dot" aria-hidden="true" />}
             </Link>

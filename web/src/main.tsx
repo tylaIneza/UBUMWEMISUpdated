@@ -8,8 +8,11 @@ import { AuthProvider } from './auth';
 import { setUpPwa } from './pwa';
 import './styles.css';
 import './theme.css';
+import './modes.css';
+import { setUpTheme } from './theme';
 import { ToastProvider } from './ui';
 
+setUpTheme();
 setUpPwa();
 
 const queryClient = new QueryClient({

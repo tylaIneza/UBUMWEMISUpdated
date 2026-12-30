@@ -63,6 +63,7 @@
   .user-chip { display: flex; align-items: center; gap: 10px; padding: 3px 10px 3px 3px; border-radius: 12px; color: var(--text); transition: background 0.2s; } .user-chip:hover { background: rgba(255, 255, 255, 0.05); text-decoration: none; }
   .avatar { width: 34px; height: 34px; border-radius: 10px; display: grid; place-items: center; font-size: 12.5px; font-weight: 750; color: #fff; background: linear-gradient(135deg, #3b7bff, #1746d1); box-shadow: 0 6px 16px -8px rgba(47, 107, 255, 0.9); }
   .user-name { display: block; font-size: 13px; font-weight: 650; line-height: 1.2; color: #fff; } .user-role { display: block; font-size: 11.5px; color: var(--text-3); line-height: 1.2; }
+  .theme-btn { cursor: pointer; flex-shrink: 0; padding: 0; }
   .signout { gap: 7px; }
 
   /* ── Surfaces ── */

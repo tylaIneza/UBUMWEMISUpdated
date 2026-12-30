@@ -3,7 +3,9 @@ import { Link, useSearchParams } from 'react-router-dom';
 import { api } from '../api';
 import { useAuth } from '../auth';
 import { date, label } from '../format';
-import { Alert, AutoForm, Card, DL, ErrorBox, PageHead, useToast } from '../ui';
+import { I } from '../icons';
+import { setTheme, THEMES, useTheme } from '../theme';
+import { Alert, AutoForm, Button, Card, DL, ErrorBox, PageHead, useToast } from '../ui';
 
 function AuthCard({ title, children }: { title: string; children: React.ReactNode }) {
   return (
@@ -72,11 +74,18 @@ export function VerifyEmail() {
 export function Account() {
   const { me, refresh } = useAuth();
   const toast = useToast();
+  const { theme } = useTheme();
   const [mismatch, setMismatch] = useState(false);
   if (!me) return null;
   return (
     <div className="stack">
       <PageHead title="Your account" />
+      <Card title="Colours">
+        <div className="theme-choices" role="group" aria-label="Colour mode">
+          {THEMES.map((t) => <Button key={t.id} aria-pressed={theme.id === t.id} onClick={() => setTheme(t.id)}><I name={t.icon} />{t.name}</Button>)}
+        </div>
+        <p className="muted small" style={{ marginTop: 10 }}>Remembered on this device only. Printed papers and reports always stay white.</p>
+      </Card>
       <div className="grid c2">
         <Card title="Profile">
           <DL items={[['Name', me.user.name], ['E-mail', me.user.email], ['E-mail verified', me.user.emailVerifiedAt ? date(me.user.emailVerifiedAt) : 'Not yet verified'], ['Roles', me.user.roles.map(label).join(', ')], ['Organization', me.organization.name]]} />
