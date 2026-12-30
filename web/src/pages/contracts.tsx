@@ -37,7 +37,7 @@ export function Contracts() {
           { header: 'Room', cell: (c: any) => <>{c.room.number}<span className="muted small"> · {c.building.name}</span></> },
           { header: 'Start', cell: (c: any) => date(c.startDate), hideSm: true }, { header: 'End', cell: (c: any) => c.terminatedOn ? date(c.terminatedOn) : c.leaseStart ? date(c.endDate) : <span className="muted">Open</span> },
           { header: 'Monthly rent', num: true, cell: (c: any) => money(c.monthlyRent), hideSm: true }, { header: 'Outstanding', num: true, cell: (c: any) => money(c.outstanding) },
-          { header: 'Status', cell: (c: any) => <Badge status={c.status} /> },
+          { header: 'Status', cell: (c: any) => <Badge status={c.cancelledAt ? 'CANCELLED' : c.status} /> },
           { header: 'Contract', cell: (c: any) => !c.leaseStart ? <Badge status="PENDING" text="No contract" /> : c.renewedTo ? <Link className="btn sm" to={`/contracts/${c.renewedTo.id}`} onClick={(e) => e.stopPropagation()} title={`Renewed — the current contract is ${c.renewedTo.contractNumber}`}>→ {c.renewedTo.contractNumber}</Link> : !c.building.contractTemplate ? <span className="muted small" title={`No lease contract has been set up for ${c.building.name} yet`}>No contract yet</span> : <DownloadButton size="sm" path={`/contracts/${c.id}/document`} params={{ format: 'pdf' }} busyLabel="PDF…" title={`Download contract ${c.contractNumber} as PDF`}>⬇ PDF</DownloadButton> },
         ]} />
         {status !== 'EXPIRING' && <Pager data={list.data} onPage={setPage} />}
@@ -47,7 +47,7 @@ export function Contracts() {
 }
 
 type Tab = 'overview' | 'ledger' | 'payments' | 'deposit' | 'documents' | 'history';
-type Dialog = '' | 'give' | 'terminate' | 'renew' | 'rent' | 'adjust' | 'deposit' | 'deduct' | 'refund' | 'activate' | 'discard' | 'terms' | 'dates';
+type Dialog = '' | 'give' | 'terminate' | 'renew' | 'rent' | 'adjust' | 'deposit' | 'deduct' | 'refund' | 'activate' | 'discard' | 'terms' | 'dates' | 'cancel';
 
 export function ContractDetail() {
   const { id = '' } = useParams();
@@ -64,6 +64,7 @@ export function ContractDetail() {
   const post = (path: string, msg: string | ((r: any) => string)) => useAction((v: any) => api.post(`/contracts/${id}${path}`, v), msg);
   const approvalMsg = (done: string) => (r: any) => (r.executed ? done : 'Request submitted for approval.');
   const terminate = post('/terminate', 'Contract terminated. The room is now available.');
+  const cancel = post('/cancel', 'Contract cancelled. You can now register the right one for the same room and dates.');
   const renew = useAction((v: any) => api.post(`/contracts/${id}/renew`, v));
   const rentChange = post('/rent', 'Rent change recorded.');
   const adjust = post('/adjustments', approvalMsg('Adjustment approved and applied.'));
@@ -93,14 +94,14 @@ export function ContractDetail() {
   const close = () => { setDialog(''); setLengthForm({}); };
   return (
     <div className="stack">
-      <PageHead title={<>{c.contractNumber} <Badge status={c.status} />{noLease && <> <Badge status="PENDING" text="No contract" /></>}</>} sub={<><Link to={`/tenants/${c.tenant.id}`}>{c.tenant.fullName}</Link> · Room <Link to={`/rooms/${c.room.id}`}>{c.room.number}</Link> · {c.floor.name}, {c.building.name}</>}>
+      <PageHead title={<>{c.contractNumber} <Badge status={c.cancelledAt ? 'CANCELLED' : c.status} />{noLease && <> <Badge status="PENDING" text="No contract" /></>}</>} sub={<><Link to={`/tenants/${c.tenant.id}`}>{c.tenant.fullName}</Link> · Room <Link to={`/rooms/${c.room.id}`}>{c.room.number}</Link> · {c.floor.name}, {c.building.name}</>}>
         {c.renewedTo && <Link className="btn primary" to={`/contracts/${c.renewedTo.id}`}>Go to current contract {c.renewedTo.contractNumber}</Link>}
         {noLease && occupying && can('contract.manage') && <Button variant="primary" onClick={() => setDialog('give')}>Give contract</Button>}
-        {c.building.contractTemplate && !noLease && <>
+        {c.building.contractTemplate && !noLease && !c.cancelledAt && <>
           <DownloadButton variant={c.renewedTo ? undefined : 'primary'} path={`/contracts/${c.id}/document`} params={{ format: 'pdf' }} busyLabel="Preparing PDF…" title={`The ${c.building.name} lease contract, filled with this tenant’s details, ready to print and sign`}>{c.renewedTo ? '⬇ Old contract (PDF)' : '⬇ Download contract (PDF)'}</DownloadButton>
           <DownloadButton path={`/contracts/${c.id}/document`} params={{ format: 'docx' }} title="Same contract as a Word file you can edit before printing">Word</DownloadButton>
         </>}
-        {c.status !== 'DRAFT' && can('payment.create') && <Link className="btn" to={`/payments/new?contractId=${c.id}`}>Record payment</Link>}
+        {c.status !== 'DRAFT' && !c.cancelledAt && can('payment.create') && <Link className="btn" to={`/payments/new?contractId=${c.id}`}>Record payment</Link>}
 
         {c.status === 'DRAFT' && can('contract.manage') && <><Button variant="primary" onClick={() => setDialog('activate')}>Activate</Button><Button onClick={() => setDialog('discard')}>Discard draft</Button></>}
         {occupying && !noLease && can('contract.manage') && <Button onClick={() => setDialog('renew')}>Renew</Button>}
@@ -109,6 +110,7 @@ export function ContractDetail() {
         {occupying && can('adjustment.request') && <Button onClick={() => setDialog('adjust')}>Discount / surcharge</Button>}
         {occupying && can('contract.manage') && <Button onClick={() => setDialog('terms')}>Edit terms</Button>}
         {occupying && can('contract.terminate') && <Button variant="danger" onClick={() => setDialog('terminate')}>Terminate</Button>}
+        {!c.cancelledAt && (c.status === 'TERMINATED' || (occupying && !c.renewedFrom)) && can('contract.terminate') && <Button variant="danger" onClick={() => setDialog('cancel')} title="For a contract registered with the wrong date, tenant or room">Cancel: entered by mistake</Button>}
       </PageHead>
       {noLease && <Alert tone="blue"><strong>{c.tenant.fullName} has no contract yet.</strong> They have rented room {c.room.number} since {date(c.startDate)}: rent is billed every month and payments are recorded as usual. Whenever you decide to give them a contract, press “Give contract” and choose its start date — the rent and payments recorded so far stay as they are.</Alert>}
       {!noLease && !c.building.contractTemplate && <Alert>No lease contract has been set up for <strong>{c.building.name}</strong> yet, so no contract can be printed for this tenant. Each building uses its own contract — the contract of another building is never given. Once {c.building.name}’s contract is added, choose it under <Link to="/buildings">Buildings</Link> → Edit {c.building.name} → Lease contract.</Alert>}
@@ -117,6 +119,7 @@ export function ContractDetail() {
       {c.renewedTo && <Alert tone="blue">This contract was renewed as <Link to={`/contracts/${c.renewedTo.id}`}>{c.renewedTo.contractNumber}</Link>. It is closed and keeps its old dates ({date(c.startDate)} – {date(c.endDate)}). To print the contract with the new dates, open {c.renewedTo.contractNumber} and download it there.</Alert>}
       {c.status === 'EXPIRED' && <Alert>This contract ended on {date(c.endDate)} but the tenant has not moved out. No further rent is being billed. Renew the contract or record the move-out.</Alert>}
       {c.status === 'EXPIRING' && <Alert tone="amber">This contract ends on {date(c.endDate)}. Renew it or prepare the move-out.</Alert>}
+      {c.cancelledAt && <Alert tone="blue">This contract was cancelled on {date(c.cancelledAt)} because it was entered by mistake. It bills no rent and its dates no longer hold room {c.room.number}.</Alert>}
       {c.status === 'TERMINATED' && Number(s.credit) > 0 && <Alert tone="amber">This ended contract holds {money(s.credit)} of unused advance payment. Refund it to the tenant or reverse the payment, as appropriate.</Alert>}
 
       <div className="grid c4">
@@ -204,6 +207,11 @@ export function ContractDetail() {
             </div></div>
           </AutoForm>
         </Modal>
+      )}
+      {dialog === 'cancel' && (
+        <Confirm title={`Cancel ${c.contractNumber} — entered by mistake?`} confirmLabel="Cancel this contract" danger reason="What was wrong" onClose={close} onConfirm={(reason) => cancel.mutateAsync({ reason })}>
+          Use this only if the contract should never have existed. Its rent ({money(s.outstanding)} unpaid) is removed and its dates are freed, so you can register the right contract for room {c.room.number}. The record stays in the history. If payments or a deposit are recorded on it, reverse or refund them first. This cannot be undone.
+        </Confirm>
       )}
       {dialog === 'dates' && (
         <Modal title={`Correct the dates of ${c.contractNumber}`} onClose={close}>

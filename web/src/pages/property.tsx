@@ -287,7 +287,7 @@ export function RoomDetail() {
           <Table rows={r.contracts} onRow={(c: any) => navigate(`/contracts/${c.id}`)} empty={<Empty title="No contracts">This room has never been let.</Empty>} columns={[
             { header: 'Contract', cell: (c: any) => c.contractNumber }, { header: 'Tenant', cell: (c: any) => c.tenant.fullName },
             { header: 'Period', cell: (c: any) => tenancyPeriod(c) }, { header: 'Rent', num: true, cell: (c: any) => money(c.monthlyRent) },
-            { header: 'Status', cell: (c: any) => <Badge status={c.status} /> },
+            { header: 'Status', cell: (c: any) => <Badge status={c.cancelledAt ? 'CANCELLED' : c.status} /> },
           ]} />
         )}
         {tab === 'documents' && <div className="card-body"><DocumentsPanel entityType="Room" entityId={id} defaultCategory="PHOTO" /></div>}

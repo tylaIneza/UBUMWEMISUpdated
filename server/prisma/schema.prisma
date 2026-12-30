@@ -567,6 +567,9 @@ model Contract {
   terminatedOn      DateTime?      @db.Date
   terminationReason String?        @db.VarChar(255)
   roomCondition     String?        @db.Text
+  /// Set when the contract was entered by mistake (status is then TERMINATED). The record and its history are kept,
+  /// but it bills nothing and its dates no longer hold the room.
+  cancelledAt       DateTime?
   finalBalance      Decimal?       @db.Decimal(14, 2)
   renewedFromId     String?        @unique @db.Char(36)
   createdById       String?        @db.Char(36)

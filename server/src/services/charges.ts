@@ -145,7 +145,7 @@ export function nextBillablePeriod(contract: Pick<Contract, 'startDate' | 'endDa
 
 /** Generates every missing charge of a contract up to the current month. Caller holds the contract lock. */
 export async function generateChargesForContract(tx: Tx, contract: Contract, today: Date): Promise<RentCharge[]> {
-  if (contract.status === 'DRAFT') return [];
+  if (contract.status === 'DRAFT' || contract.cancelledAt) return [];
   const created: RentCharge[] = [];
   const periods = billablePeriods(contract, today);
   if (!periods.length) return created;
@@ -178,13 +178,13 @@ export async function voidCharge(tx: Tx, charge: RentCharge, note: string, today
   for (const a of allocations) {
     const net = money(a._sum.amount);
     if (net.lessThanOrEqualTo(0)) continue;
+    const p = await tx.payment.findUniqueOrThrow({ where: { id: a.paymentId } });
+    // A reversed payment was already taken off the charge by its reversal's negative allocation.
+    if (p.status !== 'POSTED') continue;
     await tx.paymentAllocation.create({ data: { paymentId: a.paymentId, rentChargeId: charge.id, amount: net.negated() } });
     await applyToCharge(tx, charge.id, net.negated(), today);
-    const p = await tx.payment.findUniqueOrThrow({ where: { id: a.paymentId } });
-    if (p.status === 'POSTED') {
-      await tx.payment.update({ where: { id: p.id }, data: { allocatedAmount: money(p.allocatedAmount).minus(net), unallocatedAmount: money(p.unallocatedAmount).plus(net) } });
-      released = released.plus(net);
-    }
+    await tx.payment.update({ where: { id: p.id }, data: { allocatedAmount: money(p.allocatedAmount).minus(net), unallocatedAmount: money(p.unallocatedAmount).plus(net) } });
+    released = released.plus(net);
   }
   await tx.rentCharge.update({ where: { id: charge.id }, data: { status: 'VOID', amountWaived: 0, balance: money(charge.amountDue), note } });
   return released;

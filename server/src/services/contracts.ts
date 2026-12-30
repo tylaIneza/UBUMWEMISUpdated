@@ -100,10 +100,10 @@ export async function createContractTx(tx: Tx, actor: Actor, input: ContractInpu
     }
 
     const overlap = await tx.contract.findFirst({
-      where: { roomId: room.id, status: { not: 'DRAFT' }, startDate: { lte: input.endDate }, OR: [{ terminatedOn: { gte: input.startDate } }, { terminatedOn: null, endDate: { gte: input.startDate } }] },
+      where: { roomId: room.id, status: { not: 'DRAFT' }, cancelledAt: null, startDate: { lte: input.endDate }, OR: [{ terminatedOn: { gte: input.startDate } }, { terminatedOn: null, endDate: { gte: input.startDate } }] },
     });
     if (overlap) {
-      throw conflict(`The contract dates overlap contract ${overlap.contractNumber} for this room (${isoDate(overlap.startDate)} – ${isoDate(overlap.terminatedOn ?? overlap.endDate)}). Choose a start date after it ends.`, 'CONTRACT_OVERLAP');
+      throw conflict(`The contract dates overlap contract ${overlap.contractNumber} for this room (${isoDate(overlap.startDate)} – ${isoDate(overlap.terminatedOn ?? overlap.endDate)}). Choose a start date after it ends${overlap.status === 'TERMINATED' ? `, or, if ${overlap.contractNumber} was entered by mistake, open it and press “Cancel: entered by mistake”` : ''}.`, 'CONTRACT_OVERLAP');
     }
 
     const contractNumber = await nextDocumentNumber(tx, actor.orgId, 'CONTRACT', org.contractPrefix, input.startDate.getUTCFullYear());
@@ -259,7 +259,7 @@ export async function correctContractDates(actor: Actor, id: string, input: { st
     if (input.endDate < today) throw badRequest('The end date cannot be in the past. To end the tenancy, terminate or renew the contract.', 'INVALID_DATES');
     if (before.startDate.getTime() === input.startDate.getTime() && before.endDate.getTime() === input.endDate.getTime()) return before;
     const clash = await tx.contract.findFirst({
-      where: { roomId: before.roomId, id: { not: id }, status: { not: 'DRAFT' }, startDate: { lte: input.endDate }, OR: [{ terminatedOn: { gte: input.startDate } }, { terminatedOn: null, endDate: { gte: input.startDate } }] },
+      where: { roomId: before.roomId, id: { not: id }, status: { not: 'DRAFT' }, cancelledAt: null, startDate: { lte: input.endDate }, OR: [{ terminatedOn: { gte: input.startDate } }, { terminatedOn: null, endDate: { gte: input.startDate } }] },
       include: { tenant: { select: { fullName: true } } },
     });
     if (clash) {
@@ -376,6 +376,60 @@ export async function terminateContract(actor: Actor, id: string, input: Termina
       summary: `Contract ${contract.contractNumber} terminated: ${contract.tenant.fullName} moved out of room ${contract.room.number} on ${isoDate(input.moveOutDate)}. Final rent balance ${formatMoney(finalBalance)}. Reason: ${input.reason}`,
       oldValue: { status: contract.status, roomStatus: 'OCCUPIED' },
       newValue: { status: 'TERMINATED', moveOutDate: isoDate(input.moveOutDate), finalBalance, roomStatus: input.needsMaintenance ? 'MAINTENANCE' : 'VACANT', roomCondition: input.roomCondition, voidedCharges: later.length, creditReleased: released },
+    });
+    return updated;
+  });
+}
+
+/**
+ * Cancels a contract that was entered by mistake (wrong date, tenant or room), whether it is still running or was
+ * already terminated. The record and its history stay, but its rent is voided and its dates stop holding the room,
+ * so the right contract can be registered for the same days. Refused while it holds any money.
+ */
+export async function cancelMistakenContract(actor: Actor, id: string, reason: string) {
+  const org = await getOrg(actor.orgId);
+  const today = businessDate(org.timezone);
+  return inTransaction(async (tx) => {
+    const found = await tx.contract.findFirst({ where: { id, orgId: actor.orgId } });
+    if (!found) throw notFound('Contract');
+    await lockRoom(tx, found.roomId);
+    await lockContract(tx, id);
+    const contract = await tx.contract.findUniqueOrThrow({ where: { id }, include: { tenant: true, room: true } });
+    if (!reason.trim()) throw badRequest('Give a reason for cancelling the contract.', 'REASON_REQUIRED');
+    if (contract.cancelledAt) throw conflict('This contract is already cancelled.', 'ALREADY_CANCELLED');
+    const occupying = isOccupying(contract.status);
+    if (!occupying && contract.status !== 'TERMINATED') {
+      throw conflict(contract.status === 'DRAFT' ? 'This contract is a draft. Discard it instead.' : 'This contract was renewed, so it cannot be cancelled.', 'NOT_CANCELLABLE');
+    }
+    if (occupying && contract.renewedFromId) throw conflict('This contract is a renewal, so it cannot be cancelled. Use Correct dates or Terminate.', 'NOT_CANCELLABLE');
+
+    const payments = await tx.payment.count({ where: { contractId: id, type: 'PAYMENT', status: 'POSTED' } });
+    if (payments > 0) throw conflict(`${payments} payment(s) are recorded on ${contract.contractNumber}. Reverse them first, then cancel the contract and record them on the right one.`, 'HAS_PAYMENTS');
+    const held = await depositHeld(tx, id);
+    if (!held.isZero()) throw conflict(`${contract.contractNumber} holds a deposit of ${formatMoney(held)}. Refund it first, then cancel the contract and record it on the right one.`, 'HAS_DEPOSIT');
+
+    const charges = await tx.rentCharge.findMany({ where: { contractId: id, status: { not: 'VOID' } } });
+    for (const charge of charges) {
+      await assertPeriodOpen(tx, actor.orgId, charge.period, `The rent charge for ${periodLabel(charge.period)}`);
+      await voidCharge(tx, charge, 'Voided: contract entered by mistake', today);
+    }
+    const updated = await tx.contract.update({
+      where: { id },
+      data: {
+        cancelledAt: new Date(), status: 'TERMINATED', finalBalance: ZERO,
+        ...(occupying ? { terminatedOn: contract.startDate > today ? contract.startDate : today, terminationReason: reason.trim() } : {}),
+      },
+    });
+    if (occupying) {
+      await tx.room.update({ where: { id: contract.roomId }, data: { status: 'VACANT' } });
+      const others = await tx.contract.count({ where: { tenantId: contract.tenantId, status: { in: [...OCCUPYING_STATUSES] } } });
+      if (others === 0 && contract.tenant.status === 'ACTIVE') await tx.tenant.update({ where: { id: contract.tenantId }, data: { status: 'FORMER' } });
+    }
+    await audit(tx, actor, {
+      action: 'CONTRACT_CANCELLED', entityType: 'Contract', entityId: id,
+      summary: `Contract ${contract.contractNumber} (${contract.tenant.fullName}, room ${contract.room.number}) cancelled as entered by mistake: ${reason.trim()}`,
+      oldValue: { status: contract.status, finalBalance: contract.finalBalance },
+      newValue: { status: 'TERMINATED', cancelled: true, voidedCharges: charges.length, voidedRent: sum(charges.map((c) => c.balance)), reason: reason.trim() },
     });
     return updated;
   });

@@ -1,5 +1,5 @@
 import { inTransaction, lockContract, prisma, type Db, type Tx } from '../db.js';
-import { badRequest, notFound } from '../errors.js';
+import { conflict, badRequest, notFound } from '../errors.js';
 import type { Actor } from '../http/context.js';
 import type { Money } from '../lib/money.js';
 import { formatMoney, money, ZERO } from '../lib/money.js';
@@ -33,6 +33,7 @@ export async function recordDepositPayment(actor: Actor, input: { contractId: st
   return inTransaction(async (tx) => {
     await lockContract(tx, input.contractId);
     const contract = await contractFor(tx, actor, input.contractId);
+    if (contract.cancelledAt) throw conflict('This contract was cancelled as entered by mistake. Record the deposit on the right contract.', 'CONTRACT_CANCELLED');
     const method = await tx.paymentMethod.findFirst({ where: { id: input.methodId, orgId: actor.orgId, isActive: true } });
     if (!method) throw badRequest('Select a valid payment method.', 'INVALID_METHOD');
     if (method.requiresReference && !input.reference?.trim()) throw badRequest(`A transaction reference is required for ${method.name}.`, 'REFERENCE_REQUIRED');

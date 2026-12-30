@@ -189,7 +189,7 @@ export function TenantDetail() {
           <Table rows={t.contracts} onRow={(c: any) => navigate(`/contracts/${c.id}`)} empty={<Empty title="No contracts" />} columns={[
             { header: 'Contract', cell: (c: any) => c.contractNumber }, { header: 'Room', cell: (c: any) => `${c.room.number} · ${c.building.name}` },
             { header: 'Period', cell: (c: any) => tenancyPeriod(c) }, { header: 'Rent', num: true, cell: (c: any) => money(c.monthlyRent) },
-            { header: 'Outstanding', num: true, cell: (c: any) => money(c.outstanding) }, { header: 'Status', cell: (c: any) => <Badge status={c.status} /> },
+            { header: 'Outstanding', num: true, cell: (c: any) => money(c.outstanding) }, { header: 'Status', cell: (c: any) => <Badge status={c.cancelledAt ? 'CANCELLED' : c.status} /> },
           ]} />
         )}
         {tab === 'documents' && <div className="card-body"><DocumentsPanel entityType="Tenant" entityId={id} defaultCategory="ID_DOCUMENT" /></div>}

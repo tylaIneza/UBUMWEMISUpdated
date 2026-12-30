@@ -92,6 +92,7 @@ async function loadContractForPayment(tx: Tx, actor: Actor, contractId: string) 
   });
   if (!contract) throw notFound('Contract');
   if (contract.status === 'DRAFT') throw conflict('This contract is still a draft. Activate it before recording payments.', 'CONTRACT_DRAFT');
+  if (contract.cancelledAt) throw conflict('This contract was cancelled as entered by mistake. Record the payment on the right contract.', 'CONTRACT_CANCELLED');
   return contract;
 }
 

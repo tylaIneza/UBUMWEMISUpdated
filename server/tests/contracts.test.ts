@@ -1,9 +1,10 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { prisma } from '../src/db.js';
 import { addDays, addMonths, endOfMonth, isoDate } from '../src/lib/dates.js';
-import { activateContract, correctContractDates, createContract, deleteDraftContract, refreshContractStatuses, renewContract, terminateContract } from '../src/services/contracts.js';
+import { activateContract, cancelMistakenContract, correctContractDates, createContract, deleteDraftContract, refreshContractStatuses, renewContract, terminateContract } from '../src/services/contracts.js';
+import { submitApproval } from '../src/services/approvals.js';
 import { depositHeld, recordDepositPayment } from '../src/services/deposits.js';
-import { contractCredit } from '../src/services/payments.js';
+import { contractCredit, recordPayment } from '../src/services/payments.js';
 import { reconcile } from '../src/services/reports.js';
 import { setTenantStatus } from '../src/services/tenants.js';
 import { charges, createWorld, d, endOfThisMonth, failure, lease, makeBuilding, makeTenant, monthsAgo, num, pay, thisMonth, today, type BuildingFixture, type World } from './helpers.js';
@@ -185,5 +186,59 @@ describe('correcting the start date (rent counted from the day the tenant starts
     expect(overlap.message).toContain(contract.contractNumber);
     expect((await failure(correctContractDates(w.actors.MANAGEMENT, renewed.id, { startDate: renewed.endDate, endDate: renewed.startDate, reason: 'Wrong' }))).code).toBe('INVALID_DATES');
     expect((await failure(correctContractDates(w.actors.MANAGEMENT, contract.id, { startDate: thisMonth(), endDate: endOfThisMonth(), reason: 'Closed' }))).code).toBe('NOT_ACTIVE');
+  });
+});
+
+describe('cancelling a contract entered by mistake', () => {
+  let c: BuildingFixture;
+  const room = (i: number) => c.floors.flatMap((f) => f.rooms)[i]!;
+  beforeAll(async () => { c = await makeBuilding(w, 'CM', 1, 5); });
+
+  it('frees the dates of a terminated contract so the same tenant can be registered again', async () => {
+    const { tenant, contract } = await lease(w, room(0).id, 0, { startDate: today(), endDate: addMonths(today(), 6) });
+    await terminateContract(w.actors.MANAGEMENT, contract.id, { moveOutDate: today(), reason: 'Wrong start date' });
+    const again = { tenantId: tenant.id, roomId: room(0).id, startDate: addDays(today(), -5), endDate: addMonths(today(), 6), activate: true };
+    const blocked = await failure(createContract(w.actors.MANAGEMENT, again));
+    expect([blocked.code, blocked.message.includes('entered by mistake')]).toEqual(['CONTRACT_OVERLAP', true]);
+
+    const done = await cancelMistakenContract(w.actors.MANAGEMENT, contract.id, 'Wrong start date');
+    expect([done.status, Boolean(done.cancelledAt), num(done.finalBalance)]).toEqual(['TERMINATED', true, 0]);
+    expect(await charges(contract.id)).toHaveLength(0);
+    const right = await createContract(w.actors.MANAGEMENT, again);
+    expect(right.status).toBe('ACTIVE');
+    expect((await prisma.tenant.findUniqueOrThrow({ where: { id: tenant.id } })).status).toBe('ACTIVE');
+    expect(await prisma.auditLog.count({ where: { action: 'CONTRACT_CANCELLED', entityId: contract.id } })).toBe(1);
+
+    expect((await failure(cancelMistakenContract(w.actors.MANAGEMENT, contract.id, 'again'))).code).toBe('ALREADY_CANCELLED');
+    expect((await failure(recordPayment(w.actors.ACCOUNTANT, { contractId: contract.id, amount: d(1000), methodId: w.methods.CASH!, idempotencyKey: 'cancelled-1', overpayment: 'ADVANCE' }))).code).toBe('CONTRACT_CANCELLED');
+    // The database refuses to bring it back over the new contract, or to reopen it.
+    expect((await failure(prisma.contract.update({ where: { id: contract.id }, data: { cancelledAt: null } }))).message).toMatch(/overlap/i);
+    expect((await failure(prisma.contract.update({ where: { id: contract.id }, data: { status: 'ACTIVE' } }))).message).toMatch(/reopened/i);
+    // Real overlaps are still refused.
+    expect((await failure(prisma.contract.create({ data: { ...right, id: undefined, contractNumber: 'OVERLAP-2', status: 'TERMINATED', terminatedOn: today(), createdAt: undefined, updatedAt: undefined } }))).message).toMatch(/overlap/i);
+    expect((await reconcile(w.orgId, monthsAgo(6), endOfThisMonth())).filter((x) => !x.ok)).toEqual([]);
+  });
+
+  it('cancels a running contract and vacates the room', async () => {
+    const { tenant, contract } = await lease(w, room(1).id);
+    await cancelMistakenContract(w.actors.MANAGEMENT, contract.id, 'Wrong room');
+    expect((await prisma.room.findUniqueOrThrow({ where: { id: room(1).id } })).status).toBe('VACANT');
+    expect((await prisma.tenant.findUniqueOrThrow({ where: { id: tenant.id } })).status).toBe('FORMER');
+  });
+
+  it('refuses while the contract holds a payment or a deposit, and leaves it untouched', async () => {
+    const paid = (await lease(w, room(2).id)).contract;
+    await pay(w, 'CASHIER', paid.id, 1000);
+    expect((await failure(cancelMistakenContract(w.actors.MANAGEMENT, paid.id, 'x'))).code).toBe('HAS_PAYMENTS');
+    expect(await charges(paid.id)).toHaveLength(1);
+    // Once the payment is reversed the contract can be cancelled.
+    const payment = await prisma.payment.findFirstOrThrow({ where: { contractId: paid.id, type: 'PAYMENT' } });
+    await submitApproval(w.actors.MANAGEMENT, { type: 'PAYMENT_REVERSAL', entityType: 'Payment', entityId: payment.id, summary: 'Reverse', reason: 'Wrong contract', payload: { paymentId: payment.id } });
+    expect((await cancelMistakenContract(w.actors.MANAGEMENT, paid.id, 'Wrong date')).cancelledAt).not.toBeNull();
+    expect((await reconcile(w.orgId, monthsAgo(6), endOfThisMonth())).filter((x) => !x.ok)).toEqual([]);
+    const held = (await lease(w, room(3).id, 0, { depositAmount: d(5000) })).contract;
+    await recordDepositPayment(w.actors.ACCOUNTANT, { contractId: held.id, amount: d(5000), methodId: w.methods.CASH! });
+    expect((await failure(cancelMistakenContract(w.actors.MANAGEMENT, held.id, 'x'))).code).toBe('HAS_DEPOSIT');
+    expect((await prisma.contract.findUniqueOrThrow({ where: { id: held.id } })).status).toBe('ACTIVE');
   });
 });

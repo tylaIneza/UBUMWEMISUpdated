@@ -1034,7 +1034,7 @@ async function contractsExport(ctx: Ctx): Promise<Built> {
     include: { tenant: { select: { fullName: true, phone: true } }, room: { select: { number: true } }, floor: { select: { name: true } }, building: { select: { name: true } } },
   });
   const renewed = contracts.filter((c) => c.renewedFromId).length;
-  const ended = contracts.filter((c) => ['RENEWED', 'TERMINATED'].includes(c.status)).length;
+  const ended = contracts.filter((c) => ['RENEWED', 'TERMINATED'].includes(c.status) && !c.cancelledAt).length;
   return {
     period: `As of ${longDate(ctx.today)}`,
     summary: [
@@ -1044,7 +1044,7 @@ async function contractsExport(ctx: Ctx): Promise<Built> {
     tables: [{
       title: 'Contracts',
       columns: [col('number', 'Contract'), col('lease', 'Signed contract'), col('tenant', 'Tenant'), col('phone', 'Phone'), col('building', 'Building'), col('floor', 'Floor'), col('room', 'Room'), col('start', 'Start', 'date'), col('end', 'End', 'date'), col('daysLeft', 'Days to end', 'number'), col('rent', 'Monthly rent', 'money'), col('deposit', 'Deposit required', 'money'), col('status', 'Status', 'status')],
-      rows: contracts.map((c) => ({ number: c.contractNumber, lease: c.leaseStart ? 'Yes' : 'Not yet', tenant: c.tenant.fullName, phone: c.tenant.phone, building: c.building.name, floor: c.floor.name, room: c.room.number, start: c.startDate, end: c.terminatedOn ?? (c.leaseStart ? c.endDate : null), daysLeft: c.leaseStart && ['ACTIVE', 'EXPIRING', 'EXPIRED'].includes(c.status) ? daysBetween(ctx.today, c.endDate) : null, rent: c.monthlyRent, deposit: c.depositAmount, status: c.status })),
+      rows: contracts.map((c) => ({ number: c.contractNumber, lease: c.leaseStart ? 'Yes' : 'Not yet', tenant: c.tenant.fullName, phone: c.tenant.phone, building: c.building.name, floor: c.floor.name, room: c.room.number, start: c.startDate, end: c.terminatedOn ?? (c.leaseStart ? c.endDate : null), daysLeft: c.leaseStart && ['ACTIVE', 'EXPIRING', 'EXPIRED'].includes(c.status) ? daysBetween(ctx.today, c.endDate) : null, rent: c.monthlyRent, deposit: c.depositAmount, status: c.cancelledAt ? 'CANCELLED' : c.status })),
     }],
   };
 }

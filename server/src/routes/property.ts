@@ -246,6 +246,10 @@ propertyRouter.post('/contracts/:id/terminate', requirePermission('contract.term
   }).parse(req.body);
   res.json(await contracts.terminateContract(actorOf(req), zId.parse(req.params.id), body));
 });
+propertyRouter.post('/contracts/:id/cancel', requirePermission('contract.terminate'), async (req, res) => {
+  const body = z.object({ reason: zRequiredText(255, 'Reason') }).parse(req.body);
+  res.json(await contracts.cancelMistakenContract(actorOf(req), zId.parse(req.params.id), body.reason));
+});
 propertyRouter.post('/contracts/:id/renew', requirePermission('contract.manage'), async (req, res) => {
   const body = z.object({ endDate: zDate, monthlyRent: zOptionalMoney, rentChangeReason: zText(255), paymentDueDay: zDueDay.optional(), graceDays: zGrace.optional(), specialTerms: zText(8000) }).parse(req.body);
   res.status(201).json(await contracts.renewContract(actorOf(req), zId.parse(req.params.id), body));
