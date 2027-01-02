@@ -101,8 +101,9 @@ describe('giving a contract later', () => {
     const created = await manager.post('/tenants', { fullName: 'Habimana Eric', roomId: extra.floors[0]!.rooms[0]!.id, startDate: isoDate(today()) });
     expect([created.status, created.body.idNumber, created.body.phone]).toEqual([201, null, null]);
     const tenancy = await prisma.contract.findFirstOrThrow({ where: { tenantId: created.body.id } });
-    const res = await manager.post(`/contracts/${tenancy.id}/give`, { startDate: '2027-01-01', endDate: '2027-12-31' });
-    expect([res.status, res.body.leaseStart?.slice(0, 10), res.body.endDate?.slice(0, 10)]).toEqual([200, '2027-01-01', '2027-12-31']);
+    const [from, until] = [isoDate(today()), isoDate(addMonths(today(), 12))];
+    const res = await manager.post(`/contracts/${tenancy.id}/give`, { startDate: from, endDate: until });
+    expect([res.status, res.body.leaseStart?.slice(0, 10), res.body.endDate?.slice(0, 10)]).toEqual([200, from, until]);
     // A room without a move-in day is refused rather than guessed.
     expect((await manager.post('/tenants', { fullName: 'No Date', roomId: extra.floors[0]!.rooms[0]!.id })).body.error.details.fields.startDate).toBeTruthy();
   });

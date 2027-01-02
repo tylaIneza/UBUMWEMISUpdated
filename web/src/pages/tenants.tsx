@@ -43,13 +43,13 @@ export function Tenants() {
       <ErrorBox error={list.error} />
       <Card pad={false}>
         <div className="filters no-print">
-          <TextInput wide label="Search" value={search} onChange={setSearch} placeholder="Name, phone, ID number, business" />
+          <TextInput wide label="Search" value={search} onChange={setSearch} placeholder="Name, TIN, phone, ID number, business" />
           <Select label="Status" value={status} onChange={(v) => set('status', v)} all="All statuses" options={enumOpts(['ACTIVE', 'INACTIVE', 'FORMER', 'BLACKLISTED', ...(can('tenant.archive') ? ['ARCHIVED'] : [])])} />
           <Select label="Balance" value={withArrears ? 'true' : ''} onChange={(v) => set('withArrears', v)} all="Any" options={[{ value: 'true', label: 'Owing rent' }]} />
         </div>
         <Table rows={list.data?.items} onRow={(t: any) => navigate(`/tenants/${t.id}`)} empty={<Empty title="No tenants found" />} columns={[
           { header: 'Tenant', cell: (t: any) => <><span className="strong">{t.fullName}</span><div className="muted small">{t.businessName ?? ''}</div></> },
-          { header: 'Phone', cell: (t: any) => <span className="nowrap">{phone(t.phone)}</span> }, { header: 'ID number', cell: (t: any) => t.idNumber, hideSm: true },
+          { header: 'Phone', cell: (t: any) => <span className="nowrap">{phone(t.phone)}</span> }, { header: 'ID number', cell: (t: any) => <>{t.idNumber}{t.tin && <div className="muted small">TIN {t.tin}</div>}</>, hideSm: true },
           { header: 'Room', cell: (t: any) => t.currentContracts.length ? t.currentContracts.map((c: any) => `${c.room.number} · ${c.building.name}`).join('; ') : <span className="muted">—</span> },
           { header: 'Monthly rent', num: true, hideSm: true, cell: (t: any) => t.currentContracts.length ? money(t.currentContracts.reduce((a: number, c: any) => a + Number(c.monthlyRent), 0)) : '—' },
           { header: 'Outstanding', num: true, cell: (t: any) => Number(t.outstanding) > 0 ? <span className="strong">{money(t.outstanding)}</span> : <span className="muted">0</span> },
@@ -552,7 +552,7 @@ export function Onboarding({ existing }: { existing?: boolean }) {
               {tenantId && chosenTenant.data ? null : (
                 <>
                   <div className="row" style={{ alignItems: 'flex-end' }}>
-                    <TextInput wide label="Search tenants" value={tenantSearch} onChange={setTenantSearch} placeholder="Name, phone, ID number or business" />
+                    <TextInput wide label="Search tenants" value={tenantSearch} onChange={setTenantSearch} placeholder="Name, TIN, phone, ID number or business" />
                     <span className="muted small" style={{ paddingBottom: 8 }}>{found.data ? `${found.data.total} tenant${found.data.total === 1 ? '' : 's'}${term ? ' found' : ' registered'}` : ''}</span>
                     {can('tenant.manage') && <Link to="/tenants/new" className="btn" style={{ marginLeft: 'auto' }}>Register a new tenant</Link>}
                   </div>
@@ -560,7 +560,7 @@ export function Onboarding({ existing }: { existing?: boolean }) {
                     <Table rows={found.data?.items} onRow={(t: any) => { if (t.status !== 'BLACKLISTED') setTenantId(t.id); }}
                       empty={<Empty title={term ? `No tenant matches “${term}”` : 'No tenants registered yet'}>{can('tenant.manage') && <Link to="/tenants/new">Register a new tenant</Link>}</Empty>} columns={[
                         { header: 'Tenant', cell: (t: any) => <><span className="strong">{t.fullName}</span>{t.businessName && <div className="muted small">{t.businessName}</div>}</> },
-                        { header: 'Phone', cell: (t: any) => <span className="nowrap">{phone(t.phone)}</span> }, { header: 'ID number', cell: (t: any) => t.idNumber, hideSm: true },
+                        { header: 'Phone', cell: (t: any) => <span className="nowrap">{phone(t.phone)}</span> }, { header: 'ID number', cell: (t: any) => <>{t.idNumber}{t.tin && <div className="muted small">TIN {t.tin}</div>}</>, hideSm: true },
                         { header: 'Current room', cell: (t: any) => t.currentContracts.length ? t.currentContracts.map((c: any) => `${c.room.number} · ${c.building.name}`).join('; ') : <span className="muted">None</span> },
                         { header: 'Status', cell: (t: any) => <Badge status={t.status} /> },
                         { header: '', cell: (t: any) => t.status === 'BLACKLISTED' ? <span className="muted small">Blacklisted</span> : <Button size="sm" onClick={(e) => { e.stopPropagation(); setTenantId(t.id); }}>Select</Button> },

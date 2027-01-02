@@ -2,6 +2,7 @@ import { inTransaction, lockContract, lockRoom, prisma, Prisma, type Tx } from '
 import type { Contract } from '../generated/prisma/client.js';
 import { badRequest, conflict, forbidden, notFound } from '../errors.js';
 import { can, type Actor } from '../http/context.js';
+import { tinSearchDigits } from '../lib/identity.js';
 import { addDays, businessDate, daysBetween, endOfMonth, isoDate, periodLabel, startOfMonth } from '../lib/dates.js';
 import type { Money } from '../lib/money.js';
 import { formatMoney, money, sum, ZERO } from '../lib/money.js';
@@ -570,7 +571,7 @@ export async function listContracts(orgId: string, f: ContractFilter, page: { pa
     ...(f.tenantId ? { tenantId: f.tenantId } : {}),
     ...(f.status === 'OCCUPYING' ? { status: { in: [...OCCUPYING_STATUSES] } } : f.status ? { status: f.status as Prisma.ContractWhereInput['status'] } : {}),
     ...(f.expiringBefore ? { endDate: { lte: f.expiringBefore } } : {}),
-    ...(f.q ? { OR: [{ contractNumber: { contains: f.q } }, { tenant: { fullName: { contains: f.q } } }, { room: { number: { contains: f.q } } }] } : {}),
+    ...(f.q ? { OR: [{ contractNumber: { contains: f.q } }, { tenant: { fullName: { contains: f.q } } }, { room: { number: { contains: f.q } } }, ...(tinSearchDigits(f.q) ? [{ tenant: { tin: { contains: tinSearchDigits(f.q)! } } }] : [])] } : {}),
     ...(f.includeArchived ? {} : { tenant: { status: { not: 'ARCHIVED' } } }),
   };
   const [total, items] = await Promise.all([

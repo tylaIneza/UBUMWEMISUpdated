@@ -28,7 +28,7 @@ export function Contracts() {
       <ErrorBox error={list.error} />
       <Card pad={false}>
         <div className="filters no-print">
-          <TextInput wide label="Search" value={search} onChange={setSearch} placeholder="Contract number, tenant or room" />
+          <TextInput wide label="Search" value={search} onChange={setSearch} placeholder="Contract number, tenant, TIN or room" />
           <Select label="Status" value={status} onChange={(v) => setParams(v ? { status: v } : {}, { replace: true })} all="All statuses"
             options={[{ value: 'OCCUPYING', label: 'Current (active, expiring, expired)' }, { value: 'EXPIRING', label: 'Expiring or expired' }, ...enumOpts(['DRAFT', 'ACTIVE', 'TERMINATED', 'RENEWED'])]} />
         </div>

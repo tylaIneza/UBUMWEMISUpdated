@@ -15,7 +15,7 @@ function ContractPicker({ onPick }: { onPick: (id: string) => void }) {
   return (
     <Card title="1. Find the tenant">
       <div className="stack">
-        <TextInput label="Search by tenant name, room number or contract number" value={search} onChange={setSearch} placeholder="Start typing…" />
+        <TextInput label="Search by tenant name, TIN, room number or contract number" value={search} onChange={setSearch} placeholder="Start typing…" />
         <Table rows={q.length >= 2 ? list.data?.items.filter((c: any) => c.status !== 'DRAFT') : []} onRow={(c: any) => onPick(c.id)}
           empty={<Empty title={q.length >= 2 ? 'No contract found' : 'Type at least two characters'} />} columns={[
             { header: 'Tenant', cell: (c: any) => <span className="strong">{c.tenant.fullName}</span> }, { header: 'Room', cell: (c: any) => `${c.room.number} · ${c.building.name}` },
@@ -230,7 +230,7 @@ export function Payments() {
       </PageHead>
       <Card pad={false}>
         <div className="filters no-print">
-          <TextInput wide label="Search" value={search} onChange={setSearch} placeholder="Receipt number, reference, tenant or room" />
+          <TextInput wide label="Search" value={search} onChange={setSearch} placeholder="Receipt number, reference, tenant, TIN or room" />
           <TextInput label="From" type="date" value={f.from} onChange={(v) => set('from', v)} /><TextInput label="To" type="date" value={f.to} onChange={(v) => set('to', v)} />
           <Select label="Method" value={f.methodId} onChange={(v) => set('methodId', v)} all="All methods" options={opts(meta.data?.paymentMethods)} />
           <Select label="Status" value={f.status} onChange={(v) => set('status', v)} all="All" options={enumOpts(['POSTED', 'REVERSED'])} />
@@ -426,7 +426,7 @@ export function Invoices() {
       <ErrorBox error={list.error} />
       <Card pad={false}>
         <div className="filters no-print">
-          <TextInput wide label="Search" value={search} onChange={setSearch} placeholder="Invoice number, EBM reference, receipt or tenant" />
+          <TextInput wide label="Search" value={search} onChange={setSearch} placeholder="Invoice number, EBM reference, receipt, tenant or TIN" />
           <Select label="Status" value={status} onChange={(v) => setParams(v ? { status: v } : {}, { replace: true })} all="All statuses" options={enumOpts(['PENDING', 'GENERATED', 'ISSUED', 'FAILED', 'CANCELLED'])} />
           <Select label="EBM reference" value={missing ? 'true' : ''} onChange={(v) => setParams(v ? { missingEbm: v } : {}, { replace: true })} all="Any" options={[{ value: 'true', label: 'Missing only' }]} />
         </div>

@@ -40,6 +40,13 @@ export function normalizeTin(value: string): string {
   return value.replace(/[\s\-./]/g, '');
 }
 
+/** Digits to search a stored TIN with, however it was typed ("123 456 789"); null when the text cannot be a TIN or a good
+ * part of one (from 5 digits, so that a room number does not bring up unrelated tenants). */
+export function tinSearchDigits(q: string): string | null {
+  const digits = normalizeTin(q);
+  return /^\d{5,9}$/.test(digits) ? digits : null;
+}
+
 export function tinProblem(raw: string): string | null {
   const tin = normalizeTin(raw);
   if (!tin) return 'Enter the TIN number (from the RDB certificate).';

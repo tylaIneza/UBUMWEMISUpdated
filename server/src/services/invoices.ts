@@ -2,6 +2,7 @@ import { inTransaction, prisma, Prisma } from '../db.js';
 import type { Invoice } from '../generated/prisma/client.js';
 import { badRequest, conflict, notFound } from '../errors.js';
 import type { Actor } from '../http/context.js';
+import { tinSearchDigits } from '../lib/identity.js';
 import { money } from '../lib/money.js';
 import { audit } from './audit.js';
 
@@ -60,7 +61,7 @@ export function invoiceWhere(orgId: string, f: InvoiceFilter): Prisma.InvoiceWhe
     ...(f.buildingId ? { buildingId: f.buildingId } : {}), ...(f.tenantId ? { tenantId: f.tenantId } : {}),
     ...(f.status ? { status: f.status as Invoice['status'] } : {}),
     ...(f.from || f.to ? { issueDate: { ...(f.from ? { gte: f.from } : {}), ...(f.to ? { lte: f.to } : {}) } } : {}),
-    ...(f.q ? { OR: [{ invoiceNumber: { contains: f.q } }, { ebmReference: { contains: f.q } }, { tenant: { fullName: { contains: f.q } } }, { payment: { receipt: { receiptNumber: { contains: f.q } } } }] } : {}),
+    ...(f.q ? { OR: [{ invoiceNumber: { contains: f.q } }, { ebmReference: { contains: f.q } }, { tenant: { fullName: { contains: f.q } } }, { payment: { receipt: { receiptNumber: { contains: f.q } } } }, ...(tinSearchDigits(f.q) ? [{ tenant: { tin: { contains: tinSearchDigits(f.q)! } } }] : [])] } : {}),
   };
 }
 

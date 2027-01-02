@@ -34,7 +34,7 @@ function GlobalSearch() {
     <div className="search" ref={box} role="search">
       <label className="sr-only" htmlFor="global-search">Search tenants, rooms, contracts, receipts</label>
       <span className="search-icon"><I name="search" size={16} /></span>
-      <input id="global-search" className="input" type="search" placeholder="Search tenant, phone, ID, room, contract, receipt, reference…" value={q}
+      <input id="global-search" className="input" type="search" placeholder="Search tenant, TIN, phone, ID, room, contract, receipt, reference…" value={q}
         onChange={(e) => { setQ(e.target.value); setOpen(true); }} onFocus={() => setOpen(true)}
         onKeyDown={(e) => { if (e.key === 'Escape') setOpen(false); if (e.key === 'Enter' && items[0]) { navigate(items[0].href); setOpen(false); setQ(''); } }} />
       {open && term.length >= 2 && (

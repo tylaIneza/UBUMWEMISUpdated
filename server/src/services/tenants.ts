@@ -3,7 +3,7 @@ import { badRequest, conflict, forbidden, notFound } from '../errors.js';
 import { can, type Actor } from '../http/context.js';
 import { formatMoney, money, sum, ZERO } from '../lib/money.js';
 import { parsePhone, phoneSearchDigits } from '../lib/phone.js';
-import { idNumberProblem, normalizeIdNumber, normalizeTin, tinProblem, type IdType } from '../lib/identity.js';
+import { idNumberProblem, normalizeIdNumber, normalizeTin, tinProblem, tinSearchDigits, type IdType } from '../lib/identity.js';
 import { isoDate, periodLabel } from '../lib/dates.js';
 import { audit, diff } from './audit.js';
 import { deriveStatus } from './charges.js';
@@ -220,7 +220,7 @@ export async function listTenants(orgId: string, f: TenantFilter, page: { page: 
       : {}),
     ...(f.withArrears ? { charges: { some: { status: { in: ['UNPAID', 'PARTIAL', 'OVERDUE'] } } } } : {}),
     ...(f.q
-      ? { OR: [{ fullName: { contains: f.q } }, { phone: { contains: phoneSearchDigits(f.q) ?? f.q } }, { idNumber: { contains: f.q } }, { businessName: { contains: f.q } }, { email: { contains: f.q } }] }
+      ? { OR: [{ fullName: { contains: f.q } }, { phone: { contains: phoneSearchDigits(f.q) ?? f.q } }, { idNumber: { contains: f.q } }, { businessName: { contains: f.q } }, { email: { contains: f.q } }, ...(tinSearchDigits(f.q) ? [{ tin: { contains: tinSearchDigits(f.q)! } }] : [])] }
       : {}),
   };
   const [total, tenants] = await Promise.all([

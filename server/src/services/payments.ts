@@ -2,6 +2,7 @@ import { inTransaction, lockContract, prisma, Prisma, type Tx } from '../db.js';
 import type { Contract, Payment } from '../generated/prisma/client.js';
 import { AppError, badRequest, conflict, forbidden, notFound } from '../errors.js';
 import { can, type Actor } from '../http/context.js';
+import { tinSearchDigits } from '../lib/identity.js';
 import { businessDate, isoDate, periodLabel } from '../lib/dates.js';
 import type { Money } from '../lib/money.js';
 import { formatMoney, minMoney, money, sum, ZERO } from '../lib/money.js';
@@ -347,7 +348,7 @@ export function paymentWhere(orgId: string, f: PaymentFilter): Prisma.PaymentWhe
     ...(f.verified === undefined ? {} : f.verified ? { verifiedAt: { not: null } } : { verifiedAt: null, type: 'PAYMENT', status: 'POSTED' }),
     ...(f.from || f.to ? { businessDate: { ...(f.from ? { gte: f.from } : {}), ...(f.to ? { lte: f.to } : {}) } } : {}),
     ...(f.q
-      ? { OR: [{ reference: { contains: f.q } }, { receipt: { receiptNumber: { contains: f.q } } }, { tenant: { fullName: { contains: f.q } } }, { room: { number: { contains: f.q } } }] }
+      ? { OR: [{ reference: { contains: f.q } }, { receipt: { receiptNumber: { contains: f.q } } }, { tenant: { fullName: { contains: f.q } } }, { room: { number: { contains: f.q } } }, ...(tinSearchDigits(f.q) ? [{ tenant: { tin: { contains: tinSearchDigits(f.q)! } } }] : [])] }
       : {}),
   };
 }

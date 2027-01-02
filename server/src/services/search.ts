@@ -2,6 +2,7 @@ import { prisma } from '../db.js';
 import { can, type Actor } from '../http/context.js';
 import { isoDate } from '../lib/dates.js';
 import { formatMoney } from '../lib/money.js';
+import { tinSearchDigits } from '../lib/identity.js';
 import { formatPhone, phoneSearchDigits } from '../lib/phone.js';
 
 export interface SearchHit {
@@ -23,7 +24,7 @@ export async function globalSearch(actor: Actor, q: string): Promise<SearchHit[]
   const [tenants, rooms, buildings, contracts, payments] = await Promise.all([
     can(actor, 'tenant.view')
       ? prisma.tenant.findMany({
-          where: { orgId, status: { not: 'ARCHIVED' }, OR: [{ fullName: { contains: term } }, { phone: { contains: phoneSearchDigits(term) ?? term } }, { idNumber: { contains: term } }, { businessName: { contains: term } }] }, take, orderBy: { fullName: 'asc' },
+          where: { orgId, status: { not: 'ARCHIVED' }, OR: [{ fullName: { contains: term } }, { phone: { contains: phoneSearchDigits(term) ?? term } }, { idNumber: { contains: term } }, { businessName: { contains: term } }, ...(tinSearchDigits(term) ? [{ tin: { contains: tinSearchDigits(term)! } }] : [])] }, take, orderBy: { fullName: 'asc' },
           include: { contracts: { where: { status: { in: ['ACTIVE', 'EXPIRING', 'EXPIRED'] } }, select: { room: { select: { number: true } }, building: { select: { name: true } } } } },
         })
       : [],
@@ -56,7 +57,7 @@ export async function globalSearch(actor: Actor, q: string): Promise<SearchHit[]
   return [
     ...tenants.map((t): SearchHit => ({
       type: 'tenant', id: t.id, title: t.fullName, badge: t.status, href: `/tenants/${t.id}`,
-      context: [formatPhone(t.phone), `ID ${t.idNumber}`, t.contracts.length ? t.contracts.map((c) => `Room ${c.room.number}, ${c.building.name}`).join('; ') : 'No current room'].join(' · '),
+      context: [t.phone ? formatPhone(t.phone) : '', t.idNumber ? `ID ${t.idNumber}` : '', t.tin ? `TIN ${t.tin}` : '', t.contracts.length ? t.contracts.map((c) => `Room ${c.room.number}, ${c.building.name}`).join('; ') : 'No current room'].filter(Boolean).join(' · '),
     })),
     ...rooms.map((r): SearchHit => ({ type: 'room', id: r.id, title: `Room ${r.number}`, badge: r.status, href: `/rooms/${r.id}`, context: [r.building.name, r.floor.name, r.contracts[0]?.tenant.fullName ?? 'No tenant'].join(' · ') })),
     ...buildings.map((b): SearchHit => ({ type: 'building', id: b.id, title: b.name, badge: b.status, href: `/buildings?selected=${b.id}`, context: `Building code ${b.code}` })),
