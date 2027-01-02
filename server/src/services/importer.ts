@@ -228,6 +228,14 @@ async function readFile(fileName: string, buffer: Buffer, csvSheet?: string, sco
 const upper = (s: string) => s.trim().toUpperCase();
 const lower = (s: string) => s.trim().toLowerCase();
 
+/** Database column sizes: longer text would make the save fail, so the preview reports it as a row error instead. */
+function tooLong(data: Record<string, string>, limits: Record<string, number>, errors: string[]): void {
+  for (const [field, max] of Object.entries(limits)) {
+    const value = (data[field] ?? '').trim();
+    if (value.length > max) errors.push(`${field} "${value}" is too long (${value.length} characters; at most ${max}).`);
+  }
+}
+
 function amount(text: string, required: boolean, errors: string[], field: string): Money | null {
   const cleaned = text.replace(/[,\s]/g, '');
   if (!cleaned) {
@@ -293,6 +301,7 @@ async function plan(actor: Actor, raw: Raw, scope?: ImportScope): Promise<Plan> 
       if (!code) errors.push('code is required.');
       else if (!/^[A-Z0-9-]{1,20}$/.test(code)) errors.push('code may contain only letters, digits and hyphens (max 20).');
       if (!data.name) errors.push('name is required.');
+      tooLong(data, { name: 120, address: 255 }, errors);
       if (seen.has(code)) errors.push(`Building code ${code} appears more than once in this file.`);
       seen.add(code);
       if (buildingCodes.has(code)) return { rowNumber, data, errors, action: 'skip' as const, note: 'A building with this code already exists.' };
@@ -315,6 +324,7 @@ async function plan(actor: Actor, raw: Raw, scope?: ImportScope): Promise<Plan> 
       if (!b) errors.push('buildingCode is required.');
       else if (!buildingCodes.has(b)) errors.push(`Building ${b} does not exist and is not in the Buildings sheet.`);
       if (!data.name) errors.push('name is required.');
+      tooLong(data, { name: 80 }, errors);
       const level = Number(data.level);
       if (data.level === '' || !Number.isInteger(level) || level < -20 || level > 200) errors.push('level must be a whole number (e.g. -1, 0, 1).');
       if (seen.has(key)) errors.push('This floor appears more than once in this file.');
@@ -342,6 +352,7 @@ async function plan(actor: Actor, raw: Raw, scope?: ImportScope): Promise<Plan> 
       if (!data.floorName) errors.push('floorName is required.');
       else if (b && !floorKeys.has(`${b}|${lower(data.floorName)}`)) errors.push(`Floor "${data.floorName}" does not exist in building ${b} and is not in the Floors sheet.`);
       if (!number) errors.push('roomNumber is required.');
+      tooLong(data, { roomNumber: 30, roomType: 40 }, errors);
       const rent = amount(data.monthlyRent ?? '', true, errors, 'monthlyRent');
       const deposit = amount(data.depositRequired ?? '', false, errors, 'depositRequired');
       if (seen.has(key)) errors.push(`Room ${number} appears more than once for building ${b} in this file.`);
@@ -364,7 +375,8 @@ async function plan(actor: Actor, raw: Raw, scope?: ImportScope): Promise<Plan> 
       const errors: string[] = [];
       const key = nameKey(data.fullName ?? '');
       if (!key) errors.push('fullName is required.');
-      else if (seen.has(key)) errors.push(`"${data.fullName}" appears more than once in this file.`);
+      tooLong(data, { fullName: 160 }, errors);
+      if (key && seen.has(key)) errors.push(`"${data.fullName}" appears more than once in this file.`);
       seen.add(key);
       if (key && registered.has(key)) return { rowNumber, data, errors, action: 'skip' as const, note: 'A tenant with this name is already registered.' };
       if (!errors.length) {
@@ -379,6 +391,7 @@ async function plan(actor: Actor, raw: Raw, scope?: ImportScope): Promise<Plan> 
       const id = normalizeIdNumber(data.idNumber ?? '');
       const idType = (upper(data.idType ?? '') || 'NATIONAL_ID') as IdType;
       if (!data.fullName) errors.push('fullName is required.');
+      tooLong(data, { fullName: 160, businessName: 160, address: 255, email: 160 }, errors);
       if (!['NATIONAL_ID', 'PASSPORT', 'OTHER'].includes(idType)) errors.push('idType must be NATIONAL_ID, PASSPORT or OTHER.');
       else { const problem = idNumberProblem(idType, data.idNumber ?? ''); if (problem) errors.push(`idNumber: ${problem}`); }
       const phone = parsePhone(data.phone ?? '');
